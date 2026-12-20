@@ -1,0 +1,799 @@
+import { create } from "zustand";
+import {
+  BUILTIN_TEMPLATES,
+  DEFAULT_APP_SETTINGS,
+} from "@/assets/templates/nd30Templates";
+import {
+  deleteTabBuffer,
+  getTabBuffer,
+  serializeTab,
+  setTabBuffer,
+} from "@/services/documentBufferStore";
+import {
+  buildErrorMessage,
+  getFileNameFromPath,
+  openFileFromDisk,
+  saveBytesWithDialogOrPath,
+  verifyFileExists,
+} from "@/services/fileService";
+import {
+  clearAutosaveDraft,
+  dbClearRecentFiles,
+  dbGetRecentFiles,
+  dbGetSettings,
+  dbListTemplates,
+  dbRemoveRecentFile,
+  dbSaveSettings,
+  dbTogglePinRecentFile,
+  dbUpsertRecentFile,
+  getDefaultDocumentsDir,
+} from "@/services/tauriBridge";
+import type {
+  AppSettings,
+  DocumentTab,
+  DocumentTemplate,
+  ModuleType,
+  NavView,
+  RecentFile,
+  ToastMessage,
+  ToastVariant,
+} from "@/types";
+
+interface AppState {
+  activeView: NavView;
+  sidebarCollapsed: boolean;
+  openTabs: DocumentTab[];
+  tabBufferVersions: Record<string, number>;
+  activeTabId: string | null;
+  recentFiles: RecentFile[];
+  templates: DocumentTemplate[];
+  settings: AppSettings;
+  toasts: ToastMessage[];
+  isInitialized: boolean;
+  isLoadingRecent: boolean;
+  isSaving: boolean;
+
+  initializeApp: () => Promise<void>;
+  setActiveView: (view: NavView) => void;
+  toggleSidebar: () => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+
+  refreshRecentFiles: () => Promise<void>;
+  openFromDisk: () => Promise<void>;
+  openRecentFile: (recent: RecentFile) => Promise<void>;
+  createNewDocument: (
+    moduleType: ModuleType,
+    template?: DocumentTemplate
+  ) => void;
+  setActiveTab: (tabId: string) => void;
+  closeTab: (tabId: string) => void;
+  markTabDirty: (tabId: string, isDirty: boolean) => void;
+  updateTabDraftContent: (tabId: string, content: string) => void;
+  updateTabBinaryBuffer: (
+    tabId: string,
+    bytes: Uint8Array,
+    markDirty?: boolean
+  ) => void;
+  openBufferAsPdfTab: (
+    bytes: Uint8Array,
+    filePath: string,
+    title: string
+  ) => Promise<void>;
+  saveActiveTab: (forceSaveAs?: boolean) => Promise<void>;
+
+  removeRecentFile: (path: string) => Promise<void>;
+  togglePinRecentFile: (path: string) => Promise<void>;
+  clearRecentFiles: () => Promise<void>;
+  updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
+
+  addToast: (variant: ToastVariant, title: string, description?: string) => void;
+  dismissToast: (id: string) => void;
+}
+
+const DEFAULT_TITLES: Record<ModuleType, string> = {
+  docx: "Tài liệu mới.docx",
+  xlsx: "Bảng tính mới.xlsx",
+  pdf: "Tài liệu PDF mới.pdf",
+};
+
+const MODULE_EXTENSION: Record<ModuleType, string> = {
+  docx: ".docx",
+  xlsx: ".xlsx",
+  pdf: ".pdf",
+};
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
+  activeView: "home",
+  sidebarCollapsed: false,
+  openTabs: [],
+  tabBufferVersions: {},
+  activeTabId: null,
+  recentFiles: [],
+  templates: BUILTIN_TEMPLATES,
+  settings: { ...DEFAULT_APP_SETTINGS },
+  toasts: [],
+  isInitialized: false,
+  isLoadingRecent: false,
+  isSaving: false,
+
+  initializeApp: async () => {
+    if (get().isInitialized) return;
+    set({ isLoadingRecent: true });
+    try {
+      const [settings, recentFiles, templates, defaultDocsDir] =
+        await Promise.all([
+          dbGetSettings(),
+          dbGetRecentFiles(),
+          dbListTemplates(),
+          getDefaultDocumentsDir().catch(() => ""),
+        ]);
+
+      const mergedSettings: AppSettings = {
+        ...DEFAULT_APP_SETTINGS,
+        ...settings,
+        defaultSaveDir: settings.defaultSaveDir || defaultDocsDir,
+      };
+
+      set({
+        settings: mergedSettings,
+        recentFiles,
+        templates: templates.length > 0 ? templates : BUILTIN_TEMPLATES,
+        sidebarCollapsed: mergedSettings.compactSidebarByDefault,
+        isInitialized: true,
+        isLoadingRecent: false,
+      });
+    } catch (error) {
+      set({ isInitialized: true, isLoadingRecent: false });
+      get().addToast(
+        "warning",
+        "Không thể tải dữ liệu cục bộ",
+        buildErrorMessage(
+          error,
+          "Ứng dụng sẽ chạy với cấu hình mặc định."
+        )
+      );
+    }
+  },
+
+  setActiveView: (view) => {
+    if (view === "docx" || view === "xlsx" || view === "pdf") {
+      const { openTabs, activeTabId } = get();
+      const currentTab = openTabs.find((t) => t.id === activeTabId);
+      if (!currentTab || currentTab.moduleType !== view) {
+        const match = openTabs.find((t) => t.moduleType === view);
+        set({ activeView: view, activeTabId: match ? match.id : null });
+        return;
+      }
+    }
+    set({ activeView: view });
+  },
+
+  toggleSidebar: () =>
+    set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+
+  setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+
+  refreshRecentFiles: async () => {
+    set({ isLoadingRecent: true });
+    try {
+      const recentFiles = await dbGetRecentFiles();
+      set({ recentFiles, isLoadingRecent: false });
+    } catch (error) {
+      set({ isLoadingRecent: false });
+      get().addToast(
+        "danger",
+        "Không thể làm mới danh sách tệp gần đây",
+        buildErrorMessage(error, "Vui lòng thử lại.")
+      );
+    }
+  },
+
+  openFromDisk: async () => {
+    try {
+      const opened = await openFileFromDisk();
+      if (!opened) return;
+
+      const { metadata, moduleType } = opened;
+      const existingTab = get().openTabs.find(
+        (t) => t.filePath === metadata.path
+      );
+
+      if (existingTab) {
+        set({
+          activeTabId: existingTab.id,
+          activeView: existingTab.moduleType,
+        });
+      } else {
+        const newTab: DocumentTab = {
+          id: makeId("tab"),
+          title: metadata.name || getFileNameFromPath(metadata.path),
+          moduleType,
+          filePath: metadata.path,
+          sizeBytes: metadata.sizeBytes,
+          isDirty: false,
+          isExistingDiskFile: true,
+          lastSavedAt: metadata.modifiedAt,
+          openedAt: new Date().toISOString(),
+        };
+        set((state) => ({
+          openTabs: [...state.openTabs, newTab],
+          activeTabId: newTab.id,
+          activeView: moduleType,
+        }));
+      }
+
+      const recentFiles = await dbUpsertRecentFile({
+        path: metadata.path,
+        name: metadata.name || getFileNameFromPath(metadata.path),
+        fileType: moduleType,
+        sizeBytes: metadata.sizeBytes,
+      });
+      set({ recentFiles });
+
+      get().addToast(
+        "success",
+        "Đã mở tệp thành công",
+        metadata.name || getFileNameFromPath(metadata.path)
+      );
+    } catch (error) {
+      get().addToast(
+        "danger",
+        "Không thể mở tệp",
+        buildErrorMessage(
+          error,
+          "Đã xảy ra lỗi khi đọc tệp từ máy tính."
+        )
+      );
+    }
+  },
+
+  openRecentFile: async (recent) => {
+    try {
+      const metadata = await verifyFileExists(recent.path);
+      if (!metadata.exists) {
+        set((state) => ({
+          recentFiles: state.recentFiles.map((item) =>
+            item.path === recent.path ? { ...item, exists: false } : item
+          ),
+        }));
+        get().addToast(
+          "warning",
+          "Tệp không còn tồn tại",
+          `Không tìm thấy "${recent.name}" tại đường dẫn cũ. Tệp có thể đã bị xóa hoặc di chuyển.`
+        );
+        return;
+      }
+
+      const existingTab = get().openTabs.find(
+        (t) => t.filePath === recent.path
+      );
+      if (existingTab) {
+        set({
+          activeTabId: existingTab.id,
+          activeView: existingTab.moduleType,
+        });
+      } else {
+        const newTab: DocumentTab = {
+          id: makeId("tab"),
+          title: metadata.name || recent.name,
+          moduleType: recent.fileType,
+          filePath: recent.path,
+          sizeBytes: metadata.sizeBytes,
+          isDirty: false,
+          isExistingDiskFile: true,
+          lastSavedAt: metadata.modifiedAt,
+          openedAt: new Date().toISOString(),
+        };
+        set((state) => ({
+          openTabs: [...state.openTabs, newTab],
+          activeTabId: newTab.id,
+          activeView: recent.fileType,
+        }));
+      }
+
+      const recentFiles = await dbUpsertRecentFile({
+        path: recent.path,
+        name: metadata.name || recent.name,
+        fileType: recent.fileType,
+        sizeBytes: metadata.sizeBytes,
+      });
+      set({ recentFiles });
+    } catch (error) {
+      get().addToast(
+        "danger",
+        "Lỗi mở tệp gần đây",
+        buildErrorMessage(error, "Không thể kiểm tra tệp trên ổ đĩa.")
+      );
+    }
+  },
+
+  createNewDocument: (moduleType, template) => {
+    const ext = MODULE_EXTENSION[moduleType];
+    const baseName = template
+      ? `${template.title}${ext}`
+      : DEFAULT_TITLES[moduleType];
+
+    const newTab: DocumentTab = {
+      id: makeId("tab"),
+      title: baseName,
+      moduleType,
+      filePath: null,
+      sizeBytes: 0,
+      isDirty: Boolean(template),
+      isExistingDiskFile: false,
+      templateId: template?.id,
+      templatePreview: template?.previewSnippet,
+      draftContent: template?.previewSnippet ?? "",
+      lastSavedAt: null,
+      openedAt: new Date().toISOString(),
+    };
+
+    set((state) => ({
+      openTabs: [...state.openTabs, newTab],
+      activeTabId: newTab.id,
+      activeView: moduleType,
+    }));
+
+    get().addToast(
+      "info",
+      template ? "Đã tạo tài liệu từ mẫu" : "Đã tạo tài liệu mới",
+      baseName
+    );
+  },
+
+  setActiveTab: (tabId) => {
+    const tab = get().openTabs.find((t) => t.id === tabId);
+    if (!tab) return;
+    set({ activeTabId: tab.id, activeView: tab.moduleType });
+  },
+
+  closeTab: (tabId) => {
+    const { openTabs, activeTabId, activeView } = get();
+    const target = openTabs.find((t) => t.id === tabId);
+    if (!target) return;
+
+    const remaining = openTabs.filter((t) => t.id !== tabId);
+    deleteTabBuffer(tabId);
+    void clearAutosaveDraft(tabId).catch(() => undefined);
+
+    set((state) => {
+      const nextVersions = { ...state.tabBufferVersions };
+      delete nextVersions[tabId];
+      return { tabBufferVersions: nextVersions };
+    });
+
+    if (activeTabId !== tabId) {
+      set({ openTabs: remaining });
+      return;
+    }
+
+    const sameModule = remaining.filter((t) => t.moduleType === activeView);
+    if (sameModule.length > 0) {
+      set({
+        openTabs: remaining,
+        activeTabId: sameModule[sameModule.length - 1].id,
+      });
+    } else if (remaining.length > 0) {
+      const next = remaining[remaining.length - 1];
+      set({
+        openTabs: remaining,
+        activeTabId: next.id,
+      });
+    } else {
+      set({
+        openTabs: [],
+        activeTabId: null,
+      });
+    }
+  },
+
+  markTabDirty: (tabId, isDirty) =>
+    set((state) => ({
+      openTabs: state.openTabs.map((tab) =>
+        tab.id === tabId ? { ...tab, isDirty } : tab
+      ),
+    })),
+
+  updateTabDraftContent: (tabId, content) =>
+    set((state) => ({
+      openTabs: state.openTabs.map((tab) =>
+        tab.id === tabId ? { ...tab, draftContent: content, isDirty: true } : tab
+      ),
+    })),
+
+  updateTabBinaryBuffer: (tabId, bytes, markDirty = true) => {
+    setTabBuffer(tabId, bytes);
+    set((state) => ({
+      openTabs: state.openTabs.map((tab) =>
+        tab.id === tabId
+          ? {
+              ...tab,
+              sizeBytes: bytes.byteLength,
+              isDirty: markDirty ? true : tab.isDirty,
+            }
+          : tab
+      ),
+      tabBufferVersions: {
+        ...state.tabBufferVersions,
+        [tabId]: (state.tabBufferVersions[tabId] ?? 0) + 1,
+      },
+    }));
+  },
+
+  openBufferAsPdfTab: async (bytes, filePath, title) => {
+    const existingTab = get().openTabs.find(
+      (t) => t.filePath === filePath && t.moduleType === "pdf"
+    );
+
+    if (existingTab) {
+      setTabBuffer(existingTab.id, bytes);
+      set((state) => ({
+        activeTabId: existingTab.id,
+        activeView: "pdf",
+        openTabs: state.openTabs.map((tab) =>
+          tab.id === existingTab.id
+            ? {
+                ...tab,
+                title,
+                sizeBytes: bytes.byteLength,
+                isDirty: false,
+                isExistingDiskFile: true,
+                lastSavedAt: new Date().toISOString(),
+              }
+            : tab
+        ),
+        tabBufferVersions: {
+          ...state.tabBufferVersions,
+          [existingTab.id]: (state.tabBufferVersions[existingTab.id] ?? 0) + 1,
+        },
+      }));
+    } else {
+      const id = makeId("tab");
+      setTabBuffer(id, bytes);
+      const newTab: DocumentTab = {
+        id,
+        title,
+        moduleType: "pdf",
+        filePath,
+        sizeBytes: bytes.byteLength,
+        isDirty: false,
+        isExistingDiskFile: true,
+        lastSavedAt: new Date().toISOString(),
+        openedAt: new Date().toISOString(),
+      };
+      set((state) => ({
+        openTabs: [...state.openTabs, newTab],
+        activeTabId: id,
+        activeView: "pdf",
+        tabBufferVersions: {
+          ...state.tabBufferVersions,
+          [id]: 1,
+        },
+      }));
+    }
+
+    try {
+      const recentFiles = await dbUpsertRecentFile({
+        path: filePath,
+        name: title,
+        fileType: "pdf",
+        sizeBytes: bytes.byteLength,
+      });
+      set({ recentFiles });
+    } catch {
+      // Non-blocking history update
+    }
+  },
+
+  saveActiveTab: async (forceSaveAs = false) => {
+    const { openTabs, activeTabId, settings, isSaving } = get();
+    if (isSaving) return;
+
+    const tab = openTabs.find((t) => t.id === activeTabId);
+    if (!tab) {
+      get().addToast(
+        "info",
+        "Chưa có tài liệu nào đang mở",
+        "Hãy mở hoặc tạo mới một tài liệu trước khi lưu."
+      );
+      return;
+    }
+
+    // Phase 2: Full safe atomic save for PDF binary buffers (.vnoffice.tmp + optional .bak)
+    if (tab.moduleType === "pdf") {
+      const pdfBytes = getTabBuffer(tab.id);
+      if (!pdfBytes) {
+        get().addToast(
+          "warning",
+          "Chưa có dữ liệu PDF để lưu",
+          "Hãy mở một tệp .pdf từ máy tính hoặc gộp/tách tài liệu trước khi lưu."
+        );
+        return;
+      }
+
+      set({ isSaving: true });
+      try {
+        const result = await saveBytesWithDialogOrPath(
+          tab,
+          pdfBytes,
+          settings,
+          forceSaveAs
+        );
+
+        if (!result) {
+          set({ isSaving: false });
+          return;
+        }
+
+        const savedName = getFileNameFromPath(result.path);
+        set((state) => ({
+          isSaving: false,
+          openTabs: state.openTabs.map((item) =>
+            item.id === tab.id
+              ? {
+                  ...item,
+                  title: savedName,
+                  filePath: result.path,
+                  sizeBytes: result.bytesWritten,
+                  isDirty: false,
+                  isExistingDiskFile: true,
+                  lastSavedAt: result.savedAt,
+                }
+              : item
+          ),
+        }));
+
+        const recentFiles = await dbUpsertRecentFile({
+          path: result.path,
+          name: savedName,
+          fileType: "pdf",
+          sizeBytes: result.bytesWritten,
+        });
+        set({ recentFiles });
+
+        get().addToast(
+          "success",
+          "Đã lưu tệp PDF an toàn",
+          result.backupPath
+            ? `Đã tạo bản sao lưu (.bak) và lưu "${savedName}".`
+            : `Đã lưu "${savedName}".`
+        );
+      } catch (error) {
+        set({ isSaving: false });
+        get().addToast(
+          "danger",
+          "Lưu tệp PDF thất bại",
+          buildErrorMessage(error, "Không thể ghi tệp PDF xuống ổ đĩa.")
+        );
+      }
+      return;
+    }
+
+    // Phase 3: Full safe atomic save for DOCX via registered lazy serializer
+    if (tab.moduleType === "docx") {
+      set({ isSaving: true });
+      try {
+        const docxBytes = await serializeTab(tab.id);
+        if (!docxBytes) {
+          set({ isSaving: false });
+          get().addToast(
+            "warning",
+            "Trình soạn thảo chưa sẵn sàng",
+            "Vui lòng mở lại tab văn bản này rồi thử lưu lại."
+          );
+          return;
+        }
+
+        const result = await saveBytesWithDialogOrPath(
+          tab,
+          docxBytes,
+          settings,
+          forceSaveAs
+        );
+
+        if (!result) {
+          set({ isSaving: false });
+          return;
+        }
+
+        const savedName = getFileNameFromPath(result.path);
+        void clearAutosaveDraft(tab.id).catch(() => undefined);
+
+        set((state) => ({
+          isSaving: false,
+          openTabs: state.openTabs.map((item) =>
+            item.id === tab.id
+              ? {
+                  ...item,
+                  title: savedName,
+                  filePath: result.path,
+                  sizeBytes: result.bytesWritten,
+                  isDirty: false,
+                  isExistingDiskFile: true,
+                  lastSavedAt: result.savedAt,
+                }
+              : item
+          ),
+        }));
+
+        const recentFiles = await dbUpsertRecentFile({
+          path: result.path,
+          name: savedName,
+          fileType: "docx",
+          sizeBytes: result.bytesWritten,
+        });
+        set({ recentFiles });
+
+        get().addToast(
+          "success",
+          "Đã lưu văn bản (.docx) an toàn",
+          result.backupPath
+            ? `Đã tạo bản sao lưu (.bak) và lưu "${savedName}".`
+            : `Đã lưu "${savedName}".`
+        );
+      } catch (error) {
+        set({ isSaving: false });
+        get().addToast(
+          "danger",
+          "Lưu tệp DOCX thất bại",
+          buildErrorMessage(error, "Không thể ghi tệp .docx xuống ổ đĩa.")
+        );
+      }
+      return;
+    }
+
+    // Safety guard: never overwrite an existing real binary .xlsx
+    // until Phase 4 implements full spreadsheet serialization.
+    if (tab.isExistingDiskFile && !forceSaveAs) {
+      get().addToast(
+        "info",
+        "Bảo vệ tệp gốc",
+        `Tệp "${tab.title}" được mở ở chế độ xem khung. Tính năng ghi đè định dạng ${tab.moduleType.toUpperCase()} sẽ được kích hoạt ở Phase 4.`
+      );
+      return;
+    }
+
+    set({ isSaving: true });
+    try {
+      const payloadText = [
+        `VN-Office Draft (${tab.moduleType.toUpperCase()})`,
+        `Tiêu đề: ${tab.title}`,
+        `Thời điểm lưu: ${new Date().toLocaleString("vi-VN")}`,
+        tab.templateId ? `Mẫu áp dụng: ${tab.templateId}` : "",
+        "",
+        tab.draftContent || tab.templatePreview || "Bản nháp tạo từ VN-Office Phase 1.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const bytes = new TextEncoder().encode(payloadText);
+      const result = await saveBytesWithDialogOrPath(
+        tab,
+        bytes,
+        settings,
+        forceSaveAs
+      );
+
+      if (!result) {
+        set({ isSaving: false });
+        return;
+      }
+
+      const savedName = getFileNameFromPath(result.path);
+      set((state) => ({
+        isSaving: false,
+        openTabs: state.openTabs.map((item) =>
+          item.id === tab.id
+            ? {
+                ...item,
+                title: savedName,
+                filePath: result.path,
+                sizeBytes: result.bytesWritten,
+                isDirty: false,
+                isExistingDiskFile: false,
+                lastSavedAt: result.savedAt,
+              }
+            : item
+        ),
+      }));
+
+      const recentFiles = await dbUpsertRecentFile({
+        path: result.path,
+        name: savedName,
+        fileType: tab.moduleType,
+        sizeBytes: result.bytesWritten,
+      });
+      set({ recentFiles });
+
+      get().addToast(
+        "success",
+        "Đã lưu an toàn",
+        result.backupPath
+          ? `Đã tạo bản sao lưu (.bak) và lưu "${savedName}".`
+          : `Đã lưu "${savedName}".`
+      );
+    } catch (error) {
+      set({ isSaving: false });
+      get().addToast(
+        "danger",
+        "Lưu tệp thất bại",
+        buildErrorMessage(error, "Không thể ghi tệp xuống ổ đĩa.")
+      );
+    }
+  },
+
+  removeRecentFile: async (path) => {
+    try {
+      const recentFiles = await dbRemoveRecentFile(path);
+      set({ recentFiles });
+    } catch (error) {
+      get().addToast(
+        "danger",
+        "Không thể xóa khỏi lịch sử",
+        buildErrorMessage(error, "Vui lòng thử lại.")
+      );
+    }
+  },
+
+  togglePinRecentFile: async (path) => {
+    try {
+      const recentFiles = await dbTogglePinRecentFile(path);
+      set({ recentFiles });
+    } catch (error) {
+      get().addToast(
+        "danger",
+        "Không thể cập nhật ghim tệp",
+        buildErrorMessage(error, "Vui lòng thử lại.")
+      );
+    }
+  },
+
+  clearRecentFiles: async () => {
+    try {
+      await dbClearRecentFiles();
+      set({ recentFiles: [] });
+      get().addToast("success", "Đã xóa lịch sử tệp gần đây");
+    } catch (error) {
+      get().addToast(
+        "danger",
+        "Không thể xóa lịch sử",
+        buildErrorMessage(error, "Vui lòng thử lại.")
+      );
+    }
+  },
+
+  updateSettings: async (partial) => {
+    const next = { ...get().settings, ...partial };
+    set({ settings: next });
+    try {
+      const saved = await dbSaveSettings(next);
+      set({ settings: saved });
+      get().addToast("success", "Đã lưu cài đặt");
+    } catch (error) {
+      get().addToast(
+        "danger",
+        "Không thể lưu cài đặt",
+        buildErrorMessage(error, "Đã xảy ra lỗi khi ghi cấu hình.")
+      );
+    }
+  },
+
+  addToast: (variant, title, description) => {
+    const id = makeId("toast");
+    set((state) => ({
+      toasts: [...state.toasts.slice(-4), { id, variant, title, description }],
+    }));
+    window.setTimeout(() => {
+      get().dismissToast(id);
+    }, 4500);
+  },
+
+  dismissToast: (id) =>
+    set((state) => ({
+      toasts: state.toasts.filter((t) => t.id !== id),
+    })),
+}));

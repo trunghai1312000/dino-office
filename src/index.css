@@ -1,0 +1,428 @@
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-workspace: #f8fafc;
+  --bg-surface: #ffffff;
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-ink: #0f172a;
+  --color-muted: #475569;
+  --color-border: #e2e8f0;
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-workspace);
+    color: var(--color-ink);
+    font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-color: var(--color-border);
+  }
+}
+
+/* Crisp subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Scoped Tiptap / ProseMirror styles for VN-Office DOCX A4 Editor */
+.vn-docx-editor .ProseMirror {
+  outline: none;
+  min-height: 820px;
+  font-family: "Times New Roman", "Be Vietnam Pro", serif;
+  font-size: 13pt;
+  line-height: 1.5;
+  color: #0f172a;
+  tab-size: 4;
+  white-space: pre-wrap;
+}
+
+.vn-docx-editor .ProseMirror p {
+  margin: 0 0 0.45em 0;
+}
+
+.vn-docx-editor .ProseMirror h1 {
+  font-size: 18pt;
+  font-weight: 700;
+  margin: 0.7em 0 0.35em 0;
+  line-height: 1.3;
+}
+
+.vn-docx-editor .ProseMirror h2 {
+  font-size: 15pt;
+  font-weight: 700;
+  margin: 0.65em 0 0.3em 0;
+  line-height: 1.35;
+}
+
+.vn-docx-editor .ProseMirror h3 {
+  font-size: 13.5pt;
+  font-weight: 700;
+  margin: 0.55em 0 0.25em 0;
+  line-height: 1.4;
+}
+
+.vn-docx-editor .ProseMirror ul {
+  list-style-type: disc;
+  padding-left: 1.6em;
+  margin: 0.35em 0 0.55em 0;
+}
+
+.vn-docx-editor .ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.6em;
+  margin: 0.35em 0 0.55em 0;
+}
+
+.vn-docx-editor .ProseMirror li {
+  margin-bottom: 0.2em;
+}
+
+.vn-docx-editor .ProseMirror blockquote {
+  border-left: 3px solid #94a3b8;
+  padding-left: 1em;
+  margin: 0.6em 0;
+  color: #475569;
+  font-style: italic;
+}
+
+.vn-docx-editor .ProseMirror hr {
+  border: none;
+  border-top: 1px solid #cbd5e1;
+  margin: 1em 0;
+}
+
+.vn-docx-editor .ProseMirror img {
+  max-width: 100%;
+  height: auto;
+  display: inline-block;
+  margin: 0.4em 0;
+}
+
+.vn-docx-editor .ProseMirror table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 0.6em 0;
+}
+
+.vn-docx-editor .ProseMirror table th,
+.vn-docx-editor .ProseMirror table td {
+  border: 1px solid #94a3b8;
+  padding: 5px 8px;
+  vertical-align: top;
+  position: relative;
+  word-wrap: break-word;
+}
+
+.vn-docx-editor .ProseMirror table th {
+  background-color: #f8fafc;
+  font-weight: 700;
+}
+
+/* Borderless layout tables (imported from Word & Nghị định 30 header/footer) */
+.vn-docx-editor .ProseMirror table[data-layout="borderless"],
+.vn-docx-editor .ProseMirror table[data-layout="nd30-header"],
+.vn-docx-editor .ProseMirror table[data-layout="nd30-footer"] {
+  margin: 0 0 0.75em 0;
+}
+
+.vn-docx-editor .ProseMirror table[data-layout="borderless"] th,
+.vn-docx-editor .ProseMirror table[data-layout="borderless"] td,
+.vn-docx-editor .ProseMirror table[data-layout="nd30-header"] th,
+.vn-docx-editor .ProseMirror table[data-layout="nd30-header"] td,
+.vn-docx-editor .ProseMirror table[data-layout="nd30-footer"] th,
+.vn-docx-editor .ProseMirror table[data-layout="nd30-footer"] td {
+  border: none;
+  background-color: transparent;
+  padding: 2px 6px;
+}
+
+/* Faint dashed gridlines shown ONLY when Xem -> Đường lưới bảng is ON */
+.vn-docx-editor.vn-show-gridlines .ProseMirror table[data-layout="borderless"] td,
+.vn-docx-editor.vn-show-gridlines .ProseMirror table[data-layout="nd30-header"] td,
+.vn-docx-editor.vn-show-gridlines .ProseMirror table[data-layout="nd30-footer"] td {
+  outline: 1px dashed rgba(148, 163, 184, 0.35);
+  outline-offset: -1px;
+}
+
+.vn-docx-editor.vn-hide-gridlines .ProseMirror table[data-layout="borderless"] td,
+.vn-docx-editor.vn-hide-gridlines .ProseMirror table[data-layout="nd30-header"] td,
+.vn-docx-editor.vn-hide-gridlines .ProseMirror table[data-layout="nd30-footer"] td {
+  outline: none;
+}
+
+/* Inline hyperlinks */
+.vn-docx-editor .ProseMirror a {
+  color: #2563eb;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Real Tab Stops & Leaders */
+.vn-docx-editor .ProseMirror span[data-tab-stop="true"] {
+  display: inline-block;
+  min-width: 1.27cm;
+  vertical-align: baseline;
+  position: relative;
+}
+
+.vn-docx-editor .ProseMirror span.vn-tab-leader-dot::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 0.25em;
+  border-bottom: 1px dotted #475569;
+}
+
+.vn-docx-editor .ProseMirror span.vn-tab-leader-underscore::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0.15em;
+  border-bottom: 1px solid #475569;
+}
+
+.vn-docx-editor .ProseMirror span.vn-tab-leader-dash::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 0.32em;
+  border-bottom: 1px dashed #64748b;
+}
+
+/* Invisible paragraph marks (¶) */
+.vn-docx-editor.vn-show-invisibles .ProseMirror p::after {
+  content: "¶";
+  color: #93c5fd;
+  font-size: 0.8em;
+  margin-left: 2px;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Visual Pagination Widgets (Screen Print Layout only) */
+.vn-page-gap-widget {
+  display: block;
+  user-select: none;
+  pointer-events: auto;
+}
+
+.vn-page-edge-footer,
+.vn-page-edge-header {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  font-family: "Times New Roman", "Be Vietnam Pro", serif;
+  font-size: 10pt;
+  color: #64748b;
+}
+
+.vn-page-edge-footer {
+  justify-content: flex-end;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 3px 6px -2px rgba(15, 23, 42, 0.08);
+}
+
+.vn-page-edge-header {
+  justify-content: flex-start;
+  border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -3px 6px -2px rgba(15, 23, 42, 0.06);
+}
+
+.vn-page-separator {
+  height: 22px;
+  background: #f8fafc;
+}
+
+.vn-hf-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.vn-hf-align-left {
+  justify-content: flex-start;
+}
+
+.vn-hf-align-center {
+  justify-content: center;
+}
+
+.vn-hf-align-right {
+  justify-content: flex-end;
+}
+
+.vn-docx-editor .ProseMirror .tableWrapper {
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
+
+.vn-docx-editor .ProseMirror .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background-color: #2563eb;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.vn-docx-editor.resize-cursor,
+.vn-docx-editor .resize-cursor {
+  cursor: col-resize;
+}
+
+.vn-docx-editor .ProseMirror .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(37, 99, 235, 0.12);
+  pointer-events: none;
+}
+
+.vn-docx-editor .ProseMirror mark {
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+.vn-docx-editor .ProseMirror sup {
+  font-size: 0.72em;
+  vertical-align: super;
+  line-height: 0;
+}
+
+.vn-docx-editor .ProseMirror sub {
+  font-size: 0.72em;
+  vertical-align: sub;
+  line-height: 0;
+}
+
+.vn-docx-editor .ProseMirror div[data-page-break="true"] {
+  position: relative;
+  margin: 1.5em 0;
+  border-top: 1.5px dashed #94a3b8;
+  height: 1px;
+  user-select: none;
+}
+
+.vn-docx-editor .ProseMirror div[data-page-break="true"]::after {
+  content: "Ngắt trang";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #f8fafc;
+  color: #64748b;
+  font-family: "Be Vietnam Pro", sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+}
+
+.vn-docx-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #94a3b8;
+  pointer-events: none;
+  height: 0;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  html,
+  body,
+  #root,
+  main {
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .vn-docx-print-sheet {
+    zoom: 1 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    width: 210mm !important;
+    max-width: none !important;
+    min-height: auto !important;
+  }
+
+  .vn-docx-editor .ProseMirror div[data-page-break="true"] {
+    break-after: page;
+    page-break-after: always;
+    border: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+  }
+
+  .vn-docx-editor .ProseMirror div[data-page-break="true"]::after {
+    display: none !important;
+  }
+
+  .vn-docx-editor .ProseMirror table[data-layout="borderless"] th,
+  .vn-docx-editor .ProseMirror table[data-layout="borderless"] td,
+  .vn-docx-editor .ProseMirror table[data-layout="nd30-header"] th,
+  .vn-docx-editor .ProseMirror table[data-layout="nd30-header"] td,
+  .vn-docx-editor .ProseMirror table[data-layout="nd30-footer"] th,
+  .vn-docx-editor .ProseMirror table[data-layout="nd30-footer"] td {
+    border: none !important;
+    outline: none !important;
+  }
+}
