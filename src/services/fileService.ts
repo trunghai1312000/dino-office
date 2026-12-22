@@ -20,7 +20,13 @@ import type {
 export function getModuleTypeFromPath(path: string): ModuleType | null {
   const lower = path.toLowerCase();
   if (lower.endsWith(".docx")) return "docx";
-  if (lower.endsWith(".xlsx")) return "xlsx";
+  if (
+    lower.endsWith(".xlsx") ||
+    lower.endsWith(".xls") ||
+    lower.endsWith(".ods")
+  ) {
+    return "xlsx";
+  }
   if (lower.endsWith(".pdf")) return "pdf";
   return null;
 }

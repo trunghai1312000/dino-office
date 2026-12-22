@@ -65,7 +65,7 @@ function FileIcon({ fileType, exists }: { fileType: ModuleType; exists: boolean 
 export function RecentFilesList() {
   const recentFiles = useAppStore((s) => s.recentFiles);
   const isLoadingRecent = useAppStore((s) => s.isLoadingRecent);
-  const openFromDisk = useAppStore((s) => s.openFromDisk);
+  const createNewDocument = useAppStore((s) => s.createNewDocument);
   const openRecentFile = useAppStore((s) => s.openRecentFile);
   const removeRecentFile = useAppStore((s) => s.removeRecentFile);
   const togglePinRecentFile = useAppStore((s) => s.togglePinRecentFile);
@@ -172,18 +172,18 @@ export function RecentFilesList() {
           }
           description={
             recentFiles.length === 0
-              ? "Mở tệp .docx, .xlsx hoặc .pdf từ máy tính để bắt đầu làm việc. Mọi lịch sử đều lưu nội bộ trên thiết bị."
+              ? "Mở tệp .docx, .xlsx hoặc .pdf từ máy tính để bắt đầu làm việc."
               : "Thử thay đổi từ khóa tìm kiếm hoặc chuyển bộ lọc sang 'Tất cả'."
           }
           action={
             recentFiles.length === 0 ? (
               <Button
-                variant="primary"
+                variant="secondary"
                 size="sm"
-                icon={<FolderOpen className="w-4 h-4" />}
-                onClick={() => void openFromDisk()}
+                icon={<FileText className="w-4 h-4" />}
+                onClick={() => createNewDocument("docx")}
               >
-                Mở tệp từ máy tính
+                Tạo tài liệu đầu tiên
               </Button>
             ) : undefined
           }

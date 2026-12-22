@@ -1,10 +1,12 @@
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 interface ModalProps {
   open: boolean;
   title: string;
   description?: string;
+  size?: "md" | "lg";
   onClose: () => void;
   footer?: ReactNode;
   children?: ReactNode;
@@ -14,6 +16,7 @@ export function Modal({
   open,
   title,
   description,
+  size = "md",
   onClose,
   footer,
   children,
@@ -29,19 +32,19 @@ export function Modal({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[1px] p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-[1px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="vn-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-xl bg-white border border-workspace-border shadow-xl overflow-hidden"
+        className={`vn-modal-panel w-full ${size === "lg" ? "max-w-2xl" : "max-w-md"} max-h-[88vh] flex flex-col rounded-xl bg-white border border-workspace-border shadow-2xl overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3">
+        <div className="shrink-0 flex items-start justify-between gap-3 px-5 pt-5 pb-3">
           <div>
             <h3
               id="vn-modal-title"
@@ -63,14 +66,19 @@ export function Modal({
           </button>
         </div>
 
-        {children && <div className="px-5 py-2">{children}</div>}
+        {children && (
+          <div className="px-5 py-2 overflow-y-auto flex-1 min-h-0">
+            {children}
+          </div>
+        )}
 
         {footer && (
-          <div className="flex items-center justify-end gap-2 px-5 py-4 mt-2 bg-slate-50 border-t border-workspace-border">
+          <div className="shrink-0 flex items-center justify-end gap-2 px-5 py-4 mt-2 bg-slate-50 border-t border-workspace-border">
             {footer}
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

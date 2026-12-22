@@ -3,59 +3,31 @@ import {
   exportHtmlToDocxBytes,
   importDocxBytesToHtml,
 } from "@/modules/docx/docxService";
-import {
-  ND30_TEMPLATE_OPTIONS,
-  buildNd30Html,
-  getDefaultNd30Fields,
-} from "@/modules/docx/nd30Builder";
 
 // Minimal valid 1x1 transparent PNG data URL
 const TRANSPARENT_1X1_PNG_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-describe("buildNd30Html", () => {
-  it("generates all 5 Vietnamese administrative templates with NĐ30 layout tables and column widths", () => {
-    for (const opt of ND30_TEMPLATE_OPTIONS) {
-      const fields = getDefaultNd30Fields(opt.kind);
-      fields.issuingOrg = "CÔNG TY TNHH GIẢI PHÁP SỐ";
-      fields.subject = "triển khai chuyển đổi số nội bộ";
-
-      const html = buildNd30Html(opt.kind, fields);
-      expect(html).toContain('data-layout="nd30-header"');
-      expect(html).toContain('data-layout="nd30-footer"');
-      if (opt.kind === "nd30-ban-kiem-diem") {
-        expect(html).toContain("width: 44%");
-        expect(html).toContain("width: 56%");
-        expect(html).toContain("ĐẢNG CỘNG SẢN VIỆT NAM");
-      } else {
-        expect(html).toContain("width: 39%");
-        expect(html).toContain("width: 61%");
-        expect(html).toContain("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM");
-        expect(html).toContain("Độc lập - Tự do - Hạnh phúc");
-      }
-      expect(html).toContain("CÔNG TY TNHH GIẢI PHÁP SỐ");
-      expect(html).toContain("triển khai chuyển đổi số nội bộ");
-    }
-  });
-
-  it("escapes HTML special characters from quick-fill fields", () => {
-    const fields = getDefaultNd30Fields("nd30-cong-van");
-    fields.subject = `<script>alert("xss")</script> & Kế hoạch`;
-    const html = buildNd30Html("nd30-cong-van", fields);
-
-    expect(html).not.toContain("<script>");
-    expect(html).toContain("&lt;script&gt;");
-    expect(html).toContain("&amp; Kế hoạch");
-  });
-});
+const SAMPLE_BORDERLESS_HEADER_HTML = `
+  <table data-layout="borderless" style="width: 100%; border-collapse: collapse; border: none;">
+    <tbody>
+      <tr>
+        <td style="width: 39%; border: none; text-align: center; vertical-align: top;">
+          <p style="text-align: center;">CƠ QUAN CHỦ QUẢN</p>
+          <p style="text-align: center;"><strong>ĐƠN VỊ SOẠN THẢO</strong></p>
+        </td>
+        <td style="width: 61%; border: none; text-align: center; vertical-align: top;">
+          <p style="text-align: center;"><strong>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</strong></p>
+          <p style="text-align: center;"><strong>Độc lập - Tự do - Hạnh phúc</strong></p>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+`;
 
 describe("exportHtmlToDocxBytes ↔ importDocxBytesToHtml OOXML fidelity round-trip", () => {
-  it("preserves borderless NĐ30 header, uneven column widths, alignment, indent, colors, font sizes, tables, image, and margins", async () => {
-    const nd30Header = buildNd30Html(
-      "nd30-cong-van",
-      getDefaultNd30Fields("nd30-cong-van")
-    );
-    const richHtml = `${nd30Header}
+  it("preserves borderless header, uneven column widths, alignment, indent, colors, font sizes, tables, image, and margins", async () => {
+    const richHtml = `${SAMPLE_BORDERLESS_HEADER_HTML}
       <h1>Báo cáo tổng kết quý IV</h1>
       <p style="text-align: justify; text-indent: 28pt">Nội dung tiếng Việt có dấu: <strong>đậm</strong>, <em>nghiêng</em>, <u>gạch chân</u>, <span style="color: #2563EB">màu xanh</span>, <span style="font-size: 14pt">cỡ lớn</span>.</p>
       <ul>
@@ -85,8 +57,8 @@ describe("exportHtmlToDocxBytes ↔ importDocxBytesToHtml OOXML fidelity round-t
     // Round-trip back into HTML via direct OOXML importer
     const imported = await importDocxBytesToHtml(bytes);
 
-    // Extracted A4 margins match NĐ30
-    expect(imported.margins).toEqual({
+    // Extracted A4 margins match NĐ30 (docx v8.5 also emits header/footer=12.5mm)
+    expect(imported.margins).toMatchObject({
       top: 20,
       bottom: 20,
       left: 30,
@@ -94,10 +66,11 @@ describe("exportHtmlToDocxBytes ↔ importDocxBytesToHtml OOXML fidelity round-t
     });
 
     // Borderless NĐ30 header preserved with uneven widths & centered alignment
-    expect(imported.html).toContain('<table data-layout="borderless">');
+    expect(imported.html).toContain('<table data-layout="borderless"');
     expect(imported.html).toContain("text-align: center");
-    expect(imported.html).toMatch(/width:\s*(38|39)(\.\d)?%/);
-    expect(imported.html).toMatch(/width:\s*(60|61)(\.\d)?%/);
+    // 243 / 623 = 39.0%, 380 / 623 = 61.0%
+    expect(imported.html).toMatch(/(width:\s*(38|39)(\.\d)?%|colwidth="24[0-9]")/);
+    expect(imported.html).toMatch(/(width:\s*(60|61)(\.\d)?%|colwidth="38[0-9]")/);
     expect(imported.html).toContain("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM");
 
     // Body alignment, first-line indent, font size & color preserved
@@ -110,7 +83,9 @@ describe("exportHtmlToDocxBytes ↔ importDocxBytesToHtml OOXML fidelity round-t
     expect(imported.html).toContain("<u>");
 
     // Regular bordered table, list, text, and embedded PNG image preserved
-    expect(imported.html).toContain("<table>");
+    expect(imported.html).toMatch(
+      /<table(?:\s+data-docx-index="\d+")?(?:\s+data-table-width-px="\d+")?(?:\s+style="[^"]*")?>/
+    );
     expect(imported.html).toContain("Báo cáo tổng kết quý IV");
     expect(imported.html).toContain("Nội dung tiếng Việt có dấu");
     expect(imported.html).toContain("Hạng mục đầu tiên");
@@ -119,10 +94,23 @@ describe("exportHtmlToDocxBytes ↔ importDocxBytesToHtml OOXML fidelity round-t
   });
 
   it("round-trips Bản kiểm điểm cá nhân with Đảng bộ borderless header, Tab Stops with dot leader, header/footer & differentFirstPage", async () => {
-    const html = buildNd30Html(
-      "nd30-ban-kiem-diem",
-      getDefaultNd30Fields("nd30-ban-kiem-diem")
-    );
+    const tabStopsJson = JSON.stringify([
+      { posCm: 9, align: "left", leader: "dot" },
+    ]);
+    const html = `
+      <table data-layout="borderless">
+        <tbody>
+          <tr>
+            <td style="text-align: center"><p><strong>ĐẢNG BỘ ĐƠN VỊ</strong></p><p><strong>CHI BỘ 1</strong></p></td>
+            <td style="text-align: center"><p><strong>ĐẢNG CỘNG SẢN VIỆT NAM</strong></p></td>
+          </tr>
+        </tbody>
+      </table>
+      <p data-tab-stops='${tabStopsJson}'>Họ và tên<span data-tab-stop="true">\t</span>Nguyễn Văn A</p>
+      <h2>A. NỘI DUNG KIỂM ĐIỂM</h2>
+      <h3>I. Ưu điểm, kết quả đạt được</h3>
+      <p>a) Luôn giữ vững bản lĩnh chính trị</p>
+    `;
 
     const bytes = await exportHtmlToDocxBytes(html, {
       config: {
@@ -142,12 +130,12 @@ describe("exportHtmlToDocxBytes ↔ importDocxBytesToHtml OOXML fidelity round-t
 
     expect(bytes.byteLength).toBeGreaterThan(2000);
     const imported = await importDocxBytesToHtml(bytes);
-    expect(imported.margins).toEqual({ top: 20, bottom: 20, left: 30, right: 20 });
+    expect(imported.margins).toMatchObject({ top: 20, bottom: 20, left: 30, right: 20 });
     expect(imported.configPartial?.differentFirstPage).toBe(true);
     expect(imported.configPartial?.paperSize).toBe("A4");
     expect(imported.configPartial?.orientation).toBe("portrait");
     expect(imported.html).toContain("ĐẢNG CỘNG SẢN VIỆT NAM");
-    expect(imported.html).toContain('<table data-layout="borderless">');
+    expect(imported.html).toContain('<table data-layout="borderless"');
     expect(imported.html).toContain('data-tab-stop="true"');
     expect(imported.html).toContain("data-tab-stops=");
     expect(imported.html).toContain('"leader":"dot"');
@@ -243,8 +231,8 @@ describe("exportHtmlToDocxBytes ↔ importDocxBytesToHtml OOXML fidelity round-t
     });
 
     const imported = await importDocxBytesToHtml(bytes);
-    expect(imported.html).toContain("width: 30%");
-    expect(imported.html).toContain("width: 70%");
+    expect(imported.html).toContain('colwidth="180"');
+    expect(imported.html).toContain('colwidth="420"');
     expect(imported.html).toContain("Họ và tên: Nguyễn Văn A");
     expect(imported.html).toContain("Ngày sinh: 01/01/2000");
   });

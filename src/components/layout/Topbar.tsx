@@ -1,5 +1,7 @@
 import { useState } from "react";
 import {
+  Bot,
+  CalendarClock,
   FileDown,
   FileSearch,
   FileText,
@@ -7,6 +9,7 @@ import {
   Plus,
   Printer,
   Save,
+  Search,
   Table2,
   X,
 } from "lucide-react";
@@ -21,15 +24,19 @@ const VIEW_HEADERS: Record<
 > = {
   home: {
     title: "Trang chủ",
-    subtitle: "Quản lý tài liệu mở gần đây và thao tác nhanh nội bộ",
+    subtitle: "Quản lý tài liệu mở gần đây và tạo mới nhanh",
+  },
+  reports: {
+    title: "Lịch & Báo cáo",
+    subtitle: "Theo dõi kỳ báo cáo định kỳ, hạn nộp và nhắc việc",
   },
   templates: {
-    title: "Kho mẫu nội bộ",
-    subtitle: "Biểu mẫu hành chính chuẩn Nghị định 30/2020/NĐ-CP và bảng tính",
+    title: "Kho mẫu của tôi",
+    subtitle: "Lưu và đặt tên các mẫu báo cáo, công văn của riêng bạn",
   },
   settings: {
     title: "Cài đặt hệ thống",
-    subtitle: "Tùy chỉnh lưu trữ cục bộ, sao lưu (.bak) và tự động lưu",
+    subtitle: "Tùy chỉnh lưu trữ, sao lưu tự động và giao diện",
   },
 };
 
@@ -44,16 +51,24 @@ function getModuleIcon(moduleType: ModuleType) {
   }
 }
 
-export function Topbar() {
+interface TopbarProps {
+  onOpenCommandPalette?: () => void;
+}
+
+export function Topbar({ onOpenCommandPalette }: TopbarProps) {
   const activeView = useAppStore((s) => s.activeView);
   const openTabs = useAppStore((s) => s.openTabs);
+  const docxTabSummaries = useAppStore((s) => s.docxTabSummaries);
   const activeTabId = useAppStore((s) => s.activeTabId);
   const isSaving = useAppStore((s) => s.isSaving);
   const openFromDisk = useAppStore((s) => s.openFromDisk);
   const createNewDocument = useAppStore((s) => s.createNewDocument);
+  const openReportsCreate = useAppStore((s) => s.openReportsCreate);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const closeTab = useAppStore((s) => s.closeTab);
   const saveActiveTab = useAppStore((s) => s.saveActiveTab);
+  const aiDrawerOpen = useAppStore((s) => s.aiDrawerOpen);
+  const toggleAiDrawer = useAppStore((s) => s.toggleAiDrawer);
   const addToast = useAppStore((s) => s.addToast);
 
   const [showNewMenu, setShowNewMenu] = useState(false);
@@ -96,10 +111,12 @@ export function Topbar() {
       void saveActiveTab(true);
       return;
     }
-    if (activeTab.moduleType === "docx") {
+    if (activeTab.moduleType === "docx" || activeTab.moduleType === "xlsx") {
       addToast(
         "info",
-        "Xuất PDF chuẩn A4",
+        activeTab.moduleType === "docx"
+          ? "Xuất PDF chuẩn A4"
+          : "Xuất PDF bảng tính",
         "Chọn máy in 'Microsoft Print to PDF' trong hộp thoại In để lưu tệp PDF."
       );
       try {
@@ -109,11 +126,6 @@ export function Topbar() {
       }
       return;
     }
-    addToast(
-      "info",
-      "Xuất PDF qua hộp thoại In",
-      "Bạn có thể chọn máy in 'Microsoft Print to PDF' khi in. Xuất PDF trực tiếp từ XLSX sẽ hoàn thiện ở Phase 4."
-    );
   };
 
   if (!isModuleView) {
@@ -130,8 +142,24 @@ export function Topbar() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {onOpenCommandPalette && (
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              title="Tìm nhanh lệnh và tài liệu (Ctrl+Shift+K)"
+              className="hidden sm:inline-flex items-center justify-between gap-4 min-w-[210px] lg:min-w-[280px] h-9 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 border border-workspace-border text-xs text-workspace-muted hover:text-workspace-ink transition-colors"
+            >
+              <span className="inline-flex items-center gap-2 truncate">
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Tìm nhanh lệnh, tệp...</span>
+              </span>
+              <kbd className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-workspace-border text-workspace-muted shrink-0">
+                Ctrl+K
+              </kbd>
+            </button>
+          )}
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
             icon={<FolderOpen className="w-3.5 h-3.5" />}
             onClick={() => void openFromDisk()}
@@ -141,7 +169,7 @@ export function Topbar() {
 
           <div className="relative">
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
               icon={<Plus className="w-3.5 h-3.5" />}
               onClick={() => setShowNewMenu((v) => !v)}
@@ -154,7 +182,7 @@ export function Topbar() {
                   className="fixed inset-0 z-30"
                   onClick={() => setShowNewMenu(false)}
                 />
-                <div className="absolute right-0 mt-1.5 w-48 z-40 bg-white border border-workspace-border rounded-lg shadow-lg py-1">
+                <div className="absolute right-0 mt-1.5 w-52 z-40 bg-white border border-workspace-border rounded-lg shadow-lg py-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -181,12 +209,12 @@ export function Topbar() {
                     type="button"
                     onClick={() => {
                       setShowNewMenu(false);
-                      createNewDocument("pdf");
+                      openReportsCreate();
                     }}
                     className="w-full px-3 py-2 text-left text-xs font-medium text-workspace-ink hover:bg-slate-50 flex items-center gap-2.5"
                   >
-                    <FileSearch className="w-4 h-4 text-rose-600" />
-                    Không gian PDF (.pdf)
+                    <CalendarClock className="w-4 h-4 text-amber-600" />
+                    Lịch báo cáo
                   </button>
                 </div>
               </>
@@ -265,21 +293,31 @@ export function Topbar() {
 
       {/* Center: compact single-row contextual status / quick tools */}
       <div className="hidden lg:flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-slate-50 border border-workspace-border text-[11px] text-workspace-muted shrink-0">
-        {activeView === "docx" && (
-          <span className="font-medium text-workspace-ink">
-            A4 · Chuẩn NĐ 30/2020/NĐ-CP
-          </span>
-        )}
+        {activeView === "docx" && (() => {
+          const summary = activeTab ? docxTabSummaries[activeTab.id] : undefined;
+          if (!summary) {
+            return (
+              <span className="font-medium text-workspace-ink">
+                Soạn thảo văn bản
+              </span>
+            );
+          }
+          const orient = summary.orientation === "landscape" ? "Ngang" : "Dọc";
+          const m = summary.margins;
+          return (
+            <span className="font-medium text-workspace-ink tabular-nums">
+              {summary.paperSize} {orient} · Lề {m.top}/{m.bottom}/{m.left}/{m.right} mm
+            </span>
+          );
+        })()}
         {activeView === "xlsx" && (
-          <>
-            <span className="font-medium text-workspace-ink">Grid · SheetJS</span>
-            <span className="text-slate-300">|</span>
-            <span>Sẵn sàng Phase 4</span>
-          </>
+          <span className="font-medium text-workspace-ink">
+            Bảng tính
+          </span>
         )}
         {activeView === "pdf" && (
           <span className="font-medium text-workspace-ink">
-            PDF.js + pdf-lib · Offline
+            Tài liệu PDF
           </span>
         )}
       </div>
@@ -314,7 +352,7 @@ export function Topbar() {
           {isSaving ? "Đang lưu..." : "Lưu"}
         </Button>
 
-        {activeView === "docx" && (
+        {(activeView === "docx" || activeView === "xlsx") && (
           <Button
             variant="ghost"
             size="sm"
@@ -334,6 +372,16 @@ export function Topbar() {
           disabled={activeView === "pdf" && (!activeTab || isSaving)}
         >
           {activeView === "pdf" ? "Lưu bản sao..." : "Xuất PDF"}
+        </Button>
+
+        <Button
+          variant={aiDrawerOpen ? "primary" : "ghost"}
+          size="sm"
+          icon={<Bot className="w-3.5 h-3.5" />}
+          onClick={toggleAiDrawer}
+          title="Trợ lý AI (Sắp ra mắt)"
+        >
+          <span className="hidden lg:inline">Trợ lý AI</span>
         </Button>
 
         <Button

@@ -20,3 +20,7 @@ src-tauri/target/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local reference repos
+genoffice-main/
+senui-main/

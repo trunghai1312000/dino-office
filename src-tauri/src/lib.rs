@@ -5,7 +5,8 @@ use rusqlite::Connection;
 use tauri::Manager;
 
 use commands::db_ops::{self, DbState};
-use commands::{file_ops, pdf_ops};
+use commands::xlsx_ops::XlsxEngineState;
+use commands::{file_ops, pdf_ops, xlsx_ops};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -32,6 +33,9 @@ pub fn run() {
                 .map_err(|e| format!("Không thể khởi tạo lược đồ SQLite: {}", e))?;
 
             app.manage(DbState(std::sync::Mutex::new(conn)));
+            app.manage(XlsxEngineState(std::sync::Mutex::new(
+                xlsx_sidecar::protocol::Engine::new(),
+            )));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -51,6 +55,8 @@ pub fn run() {
             db_ops::db_save_settings,
             db_ops::db_list_templates,
             pdf_ops::pdf_backend_info,
+            xlsx_ops::xlsx_backend_info,
+            xlsx_ops::xlsx_engine_call,
         ])
         .run(tauri::generate_context!())
         .expect("Lỗi khởi chạy ứng dụng VN-Office");

@@ -1,0 +1,27 @@
+/* Scoped styles for the Univer spreadsheet container inside VN-Office */
+.vn-univer-host {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  background-color: #ffffff;
+}
+
+.vn-univer-host .univer-workbench-container {
+  height: 100%;
+  width: 100%;
+}
+
+/* Toggle Univer formula bar cleanly from the VN-Office View / Page Layout tabs */
+.vn-univer-host[data-hide-formula-bar="true"] [data-u-comp="formula-bar"] {
+  display: none !important;
+}
+
+/* Keep Univer print clean without shell chrome interference */
+@media print {
+  .vn-univer-host {
+    overflow: visible !important;
+    height: auto !important;
+  }
+}

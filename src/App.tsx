@@ -1,21 +1,23 @@
 import { Suspense, lazy, useEffect } from "react";
-import { Loader2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import { ThemeLoader } from "@/components/ui/ThemeArtwork";
 import { HomeDashboard } from "@/modules/home/HomeDashboard";
 import { SettingsView } from "@/modules/home/SettingsView";
 import { TemplateGallery } from "@/modules/home/TemplateGallery";
 import { useAppStore } from "@/store/useAppStore";
 
 // Strict lazy loading per app.md Section 7.2 to minimize startup RAM
+const ReportsModule = lazy(() => import("@/modules/reports/ReportsModule"));
 const DocxModule = lazy(() => import("@/modules/docx/DocxModule"));
 const XlsxModule = lazy(() => import("@/modules/xlsx/XlsxModule"));
 const PdfModule = lazy(() => import("@/modules/pdf/PdfModule"));
 
 function ModuleLoadingFallback({ label }: { label: string }) {
+  const visualTheme = useAppStore((s) => s.visualTheme);
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-3 text-workspace-muted">
-      <Loader2 className="w-6 h-6 animate-spin text-workspace-primary" />
+      <ThemeLoader visualTheme={visualTheme} label={label} />
       <p className="text-xs font-medium">{label}</p>
     </div>
   );
@@ -33,6 +35,16 @@ export function App() {
     switch (activeView) {
       case "home":
         return <HomeDashboard />;
+      case "reports":
+        return (
+          <Suspense
+            fallback={
+              <ModuleLoadingFallback label="Đang tải Lịch & Báo cáo..." />
+            }
+          >
+            <ReportsModule />
+          </Suspense>
+        );
       case "templates":
         return <TemplateGallery />;
       case "settings":

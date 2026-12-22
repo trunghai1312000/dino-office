@@ -102,66 +102,8 @@ pub fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         ",
     )?;
 
-    let template_count: i64 =
-        conn.query_row("SELECT COUNT(*) FROM templates", [], |row| row.get(0))?;
-
-    if template_count == 0 {
-        let builtins = [
-            (
-                "nd30-cong-van",
-                "Công văn hành chính",
-                "Mẫu công văn chuẩn Quốc hiệu, Tiêu ngữ, Số/Ký hiệu, Nơi nhận và khối chữ ký.",
-                "docx",
-                "Hành chính - NĐ30",
-                "Chuẩn NĐ 30/2020/NĐ-CP",
-                "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nĐộc lập - Tự do - Hạnh phúc\nSố: .../CV-...",
-            ),
-            (
-                "nd30-to-trinh",
-                "Tờ trình đề xuất",
-                "Bố cục chuẩn trình lãnh đạo phê duyệt chủ trương, kế hoạch hoặc kinh phí.",
-                "docx",
-                "Hành chính - NĐ30",
-                "Chuẩn NĐ 30/2020/NĐ-CP",
-                "TỜ TRÌNH\nV/v đề xuất ...\nKính gửi: Ban Giám đốc",
-            ),
-            (
-                "nd30-quyet-dinh",
-                "Quyết định nội bộ",
-                "Mẫu quyết định ban hành quy chế, nhân sự hoặc thành lập tổ công tác.",
-                "docx",
-                "Hành chính - NĐ30",
-                "Chuẩn NĐ 30/2020/NĐ-CP",
-                "QUYẾT ĐỊNH\nVề việc ...\nĐiều 1. ...",
-            ),
-            (
-                "nd30-bien-ban-hop",
-                "Biên bản cuộc họp",
-                "Ghi nhận thành phần tham dự, nội dung thảo luận, kết luận và phân công.",
-                "docx",
-                "Văn bản nội bộ",
-                "Chuẩn nội bộ",
-                "BIÊN BẢN HỌP\nThời gian: ...\nThành phần tham dự: ...",
-            ),
-            (
-                "xlsx-du-toan",
-                "Bảng dự toán kinh phí",
-                "Mẫu bảng tính dự toán hạng mục, đơn giá, số lượng và tổng cộng tự động.",
-                "xlsx",
-                "Bảng tính",
-                "Mẫu Excel nội bộ",
-                "STT | Nội dung chi | ĐVT | SL | Đơn giá | Thành tiền",
-            ),
-        ];
-
-        let mut stmt = conn.prepare(
-            "INSERT INTO templates (id, title, description, module_type, category, standard_badge, preview_snippet, is_builtin)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1)",
-        )?;
-        for (id, title, desc, module_type, category, badge, preview) in builtins {
-            stmt.execute(params![id, title, desc, module_type, category, badge, preview])?;
-        }
-    }
+    // Templates table starts clean — users add and name their own templates.
+    conn.execute("DELETE FROM templates WHERE is_builtin = 1", [])?;
 
     Ok(())
 }
@@ -426,16 +368,14 @@ mod tests {
     }
 
     #[test]
-    fn seeds_five_builtin_templates() {
+    fn starts_with_clean_templates_table() {
         let conn = setup_memory_db();
         let templates = list_templates_impl(&conn).expect("list templates");
-        assert_eq!(templates.len(), 5);
-        assert!(templates.iter().any(|t| t.id == "nd30-cong-van"));
-        assert!(templates.iter().any(|t| t.id == "xlsx-du-toan"));
+        assert!(templates.is_empty());
 
-        // Re-running init_db must be idempotent
+        // Re-running init_db must stay idempotent and clean
         init_db(&conn).expect("re-init db");
-        assert_eq!(list_templates_impl(&conn).expect("list again").len(), 5);
+        assert!(list_templates_impl(&conn).expect("list again").is_empty());
     }
 
     #[test]

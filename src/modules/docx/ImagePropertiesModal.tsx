@@ -28,6 +28,7 @@ export function ImagePropertiesModal({
 }: ImagePropertiesModalProps) {
   const addToast = useAppStore((s) => s.addToast);
   const [widthCm, setWidthCm] = useState("8");
+  const [origSize, setOrigSize] = useState<{ w: number; h: number } | null>(null);
   const [align, setAlign] = useState<"left" | "center" | "right">("center");
   const [caption, setCaption] = useState("");
 
@@ -35,6 +36,8 @@ export function ImagePropertiesModal({
     if (!open || !editor) return;
     const attrs = editor.getAttributes("image");
     const wPx = Number(attrs.widthPx) || 280;
+    const hPx = Number(attrs.heightPx) || 0;
+    setOrigSize(hPx > 0 ? { w: wPx, h: hPx } : null);
     setWidthCm((wPx / CM_TO_PX).toFixed(1));
     setAlign((attrs.align as "left" | "center" | "right") || "center");
     setCaption((attrs.caption as string) || "");
@@ -44,11 +47,16 @@ export function ImagePropertiesModal({
     if (!editor) return;
     const cm = Math.max(1, Math.min(18, parseFloat(widthCm) || 8));
     const widthPx = Math.round(cm * CM_TO_PX);
+    const heightPx =
+      origSize && origSize.w > 0 && origSize.h > 0
+        ? Math.round((widthPx / origSize.w) * origSize.h)
+        : null;
     editor
       .chain()
       .focus()
       .updateAttributes("image", {
         widthPx,
+        heightPx,
         align,
         caption: caption.trim(),
         alt: caption.trim() || "Ảnh trong tài liệu",

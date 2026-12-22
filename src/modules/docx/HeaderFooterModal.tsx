@@ -38,6 +38,21 @@ export function HeaderFooterModal({
   const [differentFirstPage, setDifferentFirstPage] = useState(
     config.differentFirstPage
   );
+  const [differentOddEven, setDifferentOddEven] = useState(
+    Boolean(config.differentOddEven)
+  );
+  const [headerFirstText, setHeaderFirstText] = useState(
+    config.headerFirstText ?? ""
+  );
+  const [footerFirstText, setFooterFirstText] = useState(
+    config.footerFirstText ?? ""
+  );
+  const [headerEvenText, setHeaderEvenText] = useState(
+    config.headerEvenText ?? ""
+  );
+  const [footerEvenText, setFooterEvenText] = useState(
+    config.footerEvenText ?? ""
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -48,6 +63,11 @@ export function HeaderFooterModal({
     setPageNumberAlign(config.pageNumberAlign);
     setPageNumberFormat(config.pageNumberFormat);
     setDifferentFirstPage(config.differentFirstPage);
+    setDifferentOddEven(Boolean(config.differentOddEven));
+    setHeaderFirstText(config.headerFirstText ?? "");
+    setFooterFirstText(config.footerFirstText ?? "");
+    setHeaderEvenText(config.headerEvenText ?? "");
+    setFooterEvenText(config.footerEvenText ?? "");
   }, [open, config]);
 
   return (
@@ -74,6 +94,11 @@ export function HeaderFooterModal({
                 pageNumberAlign,
                 pageNumberFormat,
                 differentFirstPage,
+                differentOddEven,
+                headerFirstText: headerFirstText.trim(),
+                footerFirstText: footerFirstText.trim(),
+                headerEvenText: headerEvenText.trim(),
+                footerEvenText: footerEvenText.trim(),
               });
               onClose();
             }}
@@ -90,7 +115,7 @@ export function HeaderFooterModal({
             type="text"
             value={headerText}
             onChange={(e) => setHeaderText(e.target.value)}
-            placeholder="Ví dụ: Phòng Kỹ thuật Nghiệp vụ — Lưu hành nội bộ"
+            placeholder="Ví dụ: Tên đơn vị — Tiêu đề văn bản"
             className="h-8 px-2.5 rounded-lg border border-workspace-border"
           />
         </label>
@@ -101,7 +126,7 @@ export function HeaderFooterModal({
             type="text"
             value={footerText}
             onChange={(e) => setFooterText(e.target.value)}
-            placeholder="Ví dụ: Tài liệu nội bộ VN-Office"
+            placeholder="Ví dụ: VN-Office"
             className="h-8 px-2.5 rounded-lg border border-workspace-border"
           />
         </label>
@@ -172,9 +197,59 @@ export function HeaderFooterModal({
               className="accent-workspace-primary"
             />
             <span className="text-workspace-ink">
-              Không hiển thị Header / Footer / Số trang ở <strong>trang đầu</strong> (chuẩn NĐ30)
+              Trang đầu tiên khác (First Page Different)
             </span>
           </label>
+
+          {differentFirstPage && (
+            <div className="grid grid-cols-2 gap-2 pl-5">
+              <input
+                type="text"
+                value={headerFirstText}
+                onChange={(e) => setHeaderFirstText(e.target.value)}
+                placeholder="Đầu trang 1..."
+                className="h-7 px-2 rounded border border-workspace-border"
+              />
+              <input
+                type="text"
+                value={footerFirstText}
+                onChange={(e) => setFooterFirstText(e.target.value)}
+                placeholder="Chân trang 1..."
+                className="h-7 px-2 rounded border border-workspace-border"
+              />
+            </div>
+          )}
+
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={differentOddEven}
+              onChange={(e) => setDifferentOddEven(e.target.checked)}
+              className="accent-workspace-primary"
+            />
+            <span className="text-workspace-ink">
+              Trang chẵn / lẻ khác nhau (Odd &amp; Even Pages)
+            </span>
+          </label>
+
+          {differentOddEven && (
+            <div className="grid grid-cols-2 gap-2 pl-5">
+              <input
+                type="text"
+                value={headerEvenText}
+                onChange={(e) => setHeaderEvenText(e.target.value)}
+                placeholder="Đầu trang chẵn..."
+                className="h-7 px-2 rounded border border-workspace-border"
+              />
+              <input
+                type="text"
+                value={footerEvenText}
+                onChange={(e) => setFooterEvenText(e.target.value)}
+                placeholder="Chân trang chẵn..."
+                className="h-7 px-2 rounded border border-workspace-border"
+              />
+            </div>
+          )}
         </div>
       </div>
     </Modal>

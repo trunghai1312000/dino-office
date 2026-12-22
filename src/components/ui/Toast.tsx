@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,7 +11,7 @@ import type { ToastVariant } from "@/types";
 
 const VARIANT_CONFIG: Record<
   ToastVariant,
-  { border: string; iconBg: string; icon: JSX.Element }
+  { border: string; iconBg: string; icon: ReactNode }
 > = {
   success: {
     border: "border-l-status-success",
@@ -50,7 +51,7 @@ export function ToastContainer() {
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-3 bg-white border border-workspace-border border-l-4 ${cfg.border} rounded-lg shadow-lg px-3.5 py-3 transition-all`}
+            className={`vn-toast-item pointer-events-auto flex items-start gap-3 bg-white border border-workspace-border border-l-4 ${cfg.border} rounded-lg shadow-lg px-3.5 py-3 transition-all`}
           >
             <span className={`shrink-0 mt-0.5 ${cfg.iconBg}`}>{cfg.icon}</span>
             <div className="min-w-0 flex-1">

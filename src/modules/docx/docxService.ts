@@ -8,6 +8,7 @@ import {
   HeadingLevel,
   ImageRun,
   LeaderType,
+  LineRuleType,
   Packer,
   PageNumber,
   PageOrientation,
@@ -15,6 +16,7 @@ import {
   TabStopType,
   Table,
   TableCell,
+  TableLayoutType,
   TableRow,
   TextRun,
   VerticalAlign,
@@ -23,10 +25,12 @@ import {
   type ITableCellBorders,
 } from "docx";
 import mammoth from "mammoth";
+import type { CommentInfo, DocProtection, DocumentProperties } from "@/engines/docx-engine";
+import { importDocxWithGenOfficeEngine } from "@/modules/docx/docxEngineBridge";
 import { importOoxmlDocxBytes } from "@/modules/docx/ooxmlImporter";
 import {
   DEFAULT_DOCX_CONFIG,
-  DEFAULT_ND30_MARGINS,
+  DEFAULT_PAGE_MARGINS,
   getPaperDimensionsMm,
   type DocxDocumentConfig,
   type PageMarginsMm,
@@ -38,6 +42,10 @@ export interface DocxImportResult {
   warnings: string[];
   margins?: PageMarginsMm;
   configPartial?: Partial<DocxDocumentConfig>;
+  comments?: CommentInfo[];
+  properties?: DocumentProperties;
+  protection?: DocProtection;
+  engineLabel?: string;
 }
 
 export interface DocxExportOptions {
@@ -48,8 +56,25 @@ export interface DocxExportOptions {
 }
 
 export async function importDocxBytesToHtml(
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  tabId?: string
 ): Promise<DocxImportResult> {
+  try {
+    const go = await importDocxWithGenOfficeEngine(bytes, tabId);
+    return {
+      html: go.html,
+      warnings: go.warnings,
+      margins: go.margins,
+      configPartial: go.configPartial,
+      comments: go.comments,
+      properties: go.properties,
+      protection: go.protection,
+      engineLabel: go.engineLabel,
+    };
+  } catch {
+    // Fallback to legacy built-in OOXML importer
+  }
+
   try {
     const ooxml = await importOoxmlDocxBytes(bytes);
     return {
@@ -57,6 +82,7 @@ export async function importDocxBytesToHtml(
       warnings: [],
       margins: ooxml.margins,
       configPartial: ooxml.configPartial,
+      engineLabel: "OOXML Importer",
     };
   } catch {
     // Fallback to mammoth for legacy/unusual DOCX structures
@@ -294,17 +320,86 @@ interface InlineRunStyle {
 
 type ParagraphChild = TextRun | ImageRun | ExternalHyperlink;
 
-function buildImageRunFromSrc(src: string, widthPx?: number): ImageRun | null {
+function readPngOrJpegSize(
+  bytes: Uint8Array
+): { width: number; height: number } | null {
+  // PNG: signature 89 50 4E 47, IHDR width at offset 16, height at offset 20 (big-endian u32)
+  if (
+    bytes.length >= 24 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const width = view.getUint32(16, false);
+    const height = view.getUint32(20, false);
+    if (width > 0 && height > 0) return { width, height };
+  }
+
+  // JPEG: FF D8 ... SOF0 (C0) / SOF1 (C1) / SOF2 (C2) marker
+  if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < bytes.length) {
+      if (bytes[offset] !== 0xff) break;
+      const marker = bytes[offset + 1];
+      offset += 2;
+      if (marker === 0xd9 || marker === 0xda) break;
+      if (marker >= 0xd0 && marker <= 0xd7) continue;
+      if (offset + 2 > bytes.length) break;
+      const segLen = (bytes[offset] << 8) | bytes[offset + 1];
+      if (segLen < 2 || offset + segLen > bytes.length) break;
+      if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+        const height = (bytes[offset + 3] << 8) | bytes[offset + 4];
+        const width = (bytes[offset + 5] << 8) | bytes[offset + 6];
+        if (width > 0 && height > 0) return { width, height };
+        break;
+      }
+      offset += segLen;
+    }
+  }
+
+  return null;
+}
+
+function buildImageRunFromSrc(
+  src: string,
+  widthPx?: number,
+  heightPx?: number
+): ImageRun | null {
   const match = src.match(/^data:(image\/(?:png|jpeg|jpg));base64,(.+)$/i);
   if (!match) return null;
   const data = base64ToUint8Array(match[2]);
-  const w = widthPx && widthPx > 20 ? Math.min(600, Math.round(widthPx)) : 240;
-  const h = Math.round(w * 0.58);
+  const natural = readPngOrJpegSize(data);
+
+  let w: number;
+  let h: number;
+  if (widthPx && widthPx > 10 && heightPx && heightPx > 10) {
+    w = Math.min(680, Math.round(widthPx));
+    h = Math.round((w / widthPx) * heightPx);
+  } else if (widthPx && widthPx > 10) {
+    w = Math.min(680, Math.round(widthPx));
+    h = natural ? Math.max(10, Math.round((w / natural.width) * natural.height)) : Math.round(w * 0.65);
+  } else if (heightPx && heightPx > 10) {
+    h = Math.min(820, Math.round(heightPx));
+    w = natural ? Math.max(10, Math.round((h / natural.height) * natural.width)) : Math.round(h / 0.65);
+  } else if (natural) {
+    w = Math.min(600, natural.width);
+    h = Math.max(10, Math.round((w / natural.width) * natural.height));
+  } else {
+    w = 240;
+    h = Math.round(w * 0.65);
+  }
 
   return new ImageRun({
     data,
     transformation: { width: w, height: h },
   });
+}
+
+function normalizeExportText(raw: string): string {
+  // Convert &nbsp; (\u00A0) back to normal ASCII space so Word handles wrapping naturally
+  return raw.replace(/\u00A0/g, " ").replace(/\r?\n/g, " ");
 }
 
 function collectInlineChildren(
@@ -319,7 +414,7 @@ function collectInlineChildren(
       if (!text || /^[\r\n]+$/.test(text)) continue;
       runs.push(
         new TextRun({
-          text: text.replace(/\r?\n/g, " "),
+          text: normalizeExportText(text),
           bold: inherited.bold,
           italics: inherited.italics,
           underline: inherited.underline ? {} : undefined,
@@ -348,6 +443,32 @@ function collectInlineChildren(
       continue;
     }
 
+    if (tag === "span" && node.attrs?.["data-docx-equation"] === "true") {
+      const latex = node.attrs?.["data-latex"] || "";
+      runs.push(
+        new TextRun({
+          text: normalizeExportText(latex),
+          italics: true,
+          font: "Cambria Math",
+          size: inherited.sizeHalfPt,
+        })
+      );
+      continue;
+    }
+
+    if (tag === "sup" && node.attrs?.["data-docx-note-ref"]) {
+      const marker = (node.children ?? []).map((c) => c.text ?? "").join("");
+      runs.push(
+        new TextRun({
+          text: normalizeExportText(marker),
+          superScript: true,
+          font: inherited.font,
+          size: inherited.sizeHalfPt,
+        })
+      );
+      continue;
+    }
+
     if (tag === "a" && node.attrs?.href) {
       const linkRuns = collectInlineChildren(node.children ?? [], {
         ...inherited,
@@ -364,8 +485,14 @@ function collectInlineChildren(
     }
 
     if (tag === "img") {
-      const widthPx = Number(node.attrs?.["data-width-px"]) || undefined;
-      const imgRun = buildImageRunFromSrc(node.attrs?.src ?? "", widthPx);
+      const imgStyle = parseInlineStyle(node.attrs?.style);
+      const widthPx =
+        Number(node.attrs?.["data-width-px"]) ||
+        (imgStyle["width"]?.endsWith("px") ? parseFloat(imgStyle["width"]) : undefined);
+      const heightPx =
+        Number(node.attrs?.["data-height-px"]) ||
+        (imgStyle["height"]?.endsWith("px") ? parseFloat(imgStyle["height"]) : undefined);
+      const imgRun = buildImageRunFromSrc(node.attrs?.src ?? "", widthPx, heightPx);
       if (imgRun) runs.push(imgRun);
       continue;
     }
@@ -441,14 +568,50 @@ function mapVerticalAlign(val?: string) {
 
 function convertTableNode(
   tableNode: HtmlNode,
-  defaultStyle: InlineRunStyle
+  defaultStyle: InlineRunStyle,
+  printableWidthTwips: number
 ): Table | null {
   const layout = tableNode.attrs?.["data-layout"] ?? "";
   const isBorderless =
     layout === "nd30-header" ||
     layout === "nd30-footer" ||
     layout === "borderless";
+  const tableStyle = parseInlineStyle(tableNode.attrs?.style);
+  const tableWidthPxAttr = Number(tableNode.attrs?.["data-table-width-px"]);
+  const tableWidthPx =
+    Number.isFinite(tableWidthPxAttr) && tableWidthPxAttr > 0
+      ? tableWidthPxAttr
+      : tableStyle["width"]?.endsWith("px")
+        ? parseFloat(tableStyle["width"])
+        : 0;
   const tableWidthPct = Number(tableNode.attrs?.["data-table-width"]) || 100;
+
+  const tableIndentPxAttr = Number(tableNode.attrs?.["data-table-indent-px"]);
+  const tableIndentPx = Number.isFinite(tableIndentPxAttr) && tableIndentPxAttr !== 0
+    ? tableIndentPxAttr
+    : tableStyle["margin-left"]?.endsWith("px")
+      ? parseFloat(tableStyle["margin-left"])
+      : 0;
+
+  const tableAlignRaw = (tableNode.attrs?.["data-table-align"] ?? "").toLowerCase();
+  const tableAlignment =
+    tableAlignRaw === "center"
+      ? AlignmentType.CENTER
+      : tableAlignRaw === "right"
+        ? AlignmentType.RIGHT
+        : AlignmentType.LEFT;
+
+  const padVAttr = tableNode.attrs?.["data-cell-pad-v"];
+  const padHAttr = tableNode.attrs?.["data-cell-pad-h"];
+  const padVTwip =
+    padVAttr !== undefined && padVAttr !== "" && Number.isFinite(Number(padVAttr))
+      ? Math.max(0, Math.round(Number(padVAttr) * 15))
+      : undefined;
+  const padHTwip =
+    padHAttr !== undefined && padHAttr !== "" && Number.isFinite(Number(padHAttr))
+      ? Math.max(0, Math.round(Number(padHAttr) * 15))
+      : undefined;
+
   const repeatHeader = tableNode.attrs?.["data-repeat-header"] === "true";
 
   const rowNodes: HtmlNode[] = [];
@@ -470,8 +633,41 @@ function convertTableNode(
     ? { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER }
     : { top: THIN_BORDER, bottom: THIN_BORDER, left: THIN_BORDER, right: THIN_BORDER };
 
+  const effectiveTableWidthTwips =
+    tableWidthPx > 0
+      ? Math.round(tableWidthPx * 15)
+      : Math.round((Math.max(25, Math.min(100, tableWidthPct)) / 100) * printableWidthTwips);
+
   const docxRows: TableRow[] = [];
   let computedColumnWidths: number[] | undefined;
+  let useDxaColumns = false;
+
+  // Check if row 0 defines exact pixel colwidths
+  const firstRowCells = (rowNodes[0].children ?? []).filter(
+    (c) => c.tag === "td" || c.tag === "th"
+  );
+  const firstRowColWidthsPx: number[] = [];
+  let allFirstRowHaveColwidth = firstRowCells.length > 0;
+  for (const c of firstRowCells) {
+    const raw = c.attrs?.colwidth;
+    if (!raw) {
+      allFirstRowHaveColwidth = false;
+      break;
+    }
+    const parts = String(raw)
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (parts.length === 0) {
+      allFirstRowHaveColwidth = false;
+      break;
+    }
+    firstRowColWidthsPx.push(...parts);
+  }
+  if (allFirstRowHaveColwidth && firstRowColWidthsPx.length > 0) {
+    useDxaColumns = true;
+    computedColumnWidths = firstRowColWidthsPx.map((px) => Math.round(px * 15));
+  }
 
   for (let rIdx = 0; rIdx < rowNodes.length; rIdx++) {
     const tr = rowNodes[rIdx];
@@ -485,21 +681,10 @@ function convertTableNode(
       0
     );
     const defaultColPct = Math.floor(100 / Math.max(1, totalCols));
-    const parsedColWidthsPx = cellNodes.map((c) => {
-      const raw = c.attrs?.colwidth;
-      if (!raw) return 0;
-      const first = Number(String(raw).split(",")[0]);
-      return Number.isFinite(first) && first > 0 ? first : 0;
-    });
-    const hasAllColWidthsPx =
-      parsedColWidthsPx.length > 0 && parsedColWidthsPx.every((w) => w > 0);
-    const totalPx = hasAllColWidthsPx
-      ? parsedColWidthsPx.reduce((s, w) => s + w, 0)
-      : 0;
 
     const rowColWidths: number[] = [];
 
-    const docxCells: TableCell[] = cellNodes.map((cell, cIdx) => {
+    const docxCells: TableCell[] = cellNodes.map((cell) => {
       const isHeader = cell.tag === "th";
       const cellStyle: InlineRunStyle = isHeader
         ? { ...defaultStyle, bold: true }
@@ -508,16 +693,27 @@ function convertTableNode(
       const cStyle = parseInlineStyle(cell.attrs?.style);
       const widthMatch = cStyle["width"]?.match(/^([\d.]+)%$/);
       const colspan = Math.max(1, Number(cell.attrs?.colspan ?? "1") || 1);
-      const cellWidthPct =
-        totalPx > 0
-          ? Math.max(1, Math.min(100, (parsedColWidthsPx[cIdx] / totalPx) * 100))
-          : widthMatch
-            ? Math.max(1, Math.min(100, Number(widthMatch[1])))
-            : defaultColPct * colspan;
+      const rowspan = Math.max(1, Number(cell.attrs?.rowspan ?? "1") || 1);
+      const colwidthParts = cell.attrs?.colwidth
+        ? String(cell.attrs.colwidth)
+            .split(",")
+            .map((s) => Number(s.trim()))
+            .filter((n) => Number.isFinite(n) && n > 0)
+        : [];
+      const cellTwipsFromColwidth =
+        colwidthParts.length > 0
+          ? Math.round(colwidthParts.reduce((s, w) => s + w, 0) * 15)
+          : 0;
+
+      const cellWidthPct = widthMatch
+        ? Math.max(1, Math.min(100, Number(widthMatch[1])))
+        : defaultColPct * colspan;
       const bgHex = normalizeColorHex(cStyle["background-color"]);
 
-      if (rIdx === 0) {
-        const perColTwip = Math.round((cellWidthPct / colspan) * 93.5);
+      if (!useDxaColumns && rIdx === 0) {
+        const perColTwip = Math.round(
+          ((cellWidthPct / 100) * effectiveTableWidthTwips) / colspan
+        );
         for (let k = 0; k < colspan; k++) rowColWidths.push(perColTwip);
       }
 
@@ -539,17 +735,33 @@ function convertTableNode(
         }
       }
 
-      const blocks = convertBlockNodes(cell.children ?? [], cellStyle);
+      const blocks = convertBlockNodes(cell.children ?? [], cellStyle, printableWidthTwips, true);
       const cellChildren = blocks.length > 0 ? blocks : [new Paragraph({ children: [] })];
 
+      const defaultMargins = isBorderless
+        ? {
+            top: padVTwip ?? 0,
+            bottom: padVTwip ?? 0,
+            left: padHTwip ?? 108,
+            right: padHTwip ?? 108,
+          }
+        : {
+            top: padVTwip ?? 60,
+            bottom: padVTwip ?? 60,
+            left: padHTwip ?? 108,
+            right: padHTwip ?? 108,
+          };
+
       return new TableCell({
-        width: { size: cellWidthPct, type: WidthType.PERCENTAGE },
+        width:
+          useDxaColumns && cellTwipsFromColwidth > 0
+            ? { size: cellTwipsFromColwidth, type: WidthType.DXA }
+            : { size: cellWidthPct, type: WidthType.PERCENTAGE },
         columnSpan: colspan > 1 ? colspan : undefined,
+        rowSpan: rowspan > 1 ? rowspan : undefined,
         verticalAlign: mapVerticalAlign(cStyle["vertical-align"]),
         borders: cellBorder,
-        margins: isBorderless
-          ? { top: 30, bottom: 30, left: 60, right: 60 }
-          : { top: 80, bottom: 80, left: 100, right: 100 },
+        margins: defaultMargins,
         shading: bgHex
           ? { fill: bgHex }
           : isHeader && !isBorderless
@@ -559,7 +771,9 @@ function convertTableNode(
       });
     });
 
-    if (rIdx === 0 && rowColWidths.length > 0) computedColumnWidths = rowColWidths;
+    if (!useDxaColumns && rIdx === 0 && rowColWidths.length > 0) {
+      computedColumnWidths = rowColWidths;
+    }
     docxRows.push(
       new TableRow({
         tableHeader: repeatHeader && rIdx === 0 ? true : undefined,
@@ -570,8 +784,24 @@ function convertTableNode(
 
   if (docxRows.length === 0) return null;
 
+  const finalWidthTwips =
+    useDxaColumns && computedColumnWidths
+      ? computedColumnWidths.reduce((s, w) => s + w, 0)
+      : tableWidthPx > 0
+        ? Math.round(tableWidthPx * 15)
+        : 0;
+
   return new Table({
-    width: { size: Math.max(25, Math.min(100, tableWidthPct)), type: WidthType.PERCENTAGE },
+    alignment: tableIndentPx !== 0 ? AlignmentType.LEFT : tableAlignment,
+    width:
+      finalWidthTwips > 0
+        ? { size: finalWidthTwips, type: WidthType.DXA }
+        : { size: Math.max(25, Math.min(100, tableWidthPct)), type: WidthType.PERCENTAGE },
+    layout: finalWidthTwips > 0 ? TableLayoutType.FIXED : undefined,
+    indent:
+      tableIndentPx !== 0
+        ? { size: Math.round(tableIndentPx * 15), type: WidthType.DXA }
+        : undefined,
     columnWidths: computedColumnWidths,
     borders: isBorderless
       ? {
@@ -882,19 +1112,40 @@ function mapDocxTabStops(rawAttr?: string) {
   }
 }
 
+function parseLineSpacing(raw?: string): {
+  line: number;
+  lineRule: (typeof LineRuleType)[keyof typeof LineRuleType];
+} | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim().toLowerCase();
+  if (trimmed.endsWith("pt")) {
+    const pt = parseFloat(trimmed);
+    if (Number.isFinite(pt) && pt > 0) {
+      return { line: Math.round(pt * 20), lineRule: LineRuleType.EXACT };
+    }
+  }
+  const num = Number(trimmed);
+  if (Number.isFinite(num) && num >= 0.8 && num <= 3.5) {
+    return { line: Math.round(num * 240), lineRule: LineRuleType.AUTO };
+  }
+  return undefined;
+}
+
 function convertBlockNodes(
   nodes: HtmlNode[],
-  defaultStyle: InlineRunStyle
+  defaultStyle: InlineRunStyle,
+  printableWidthTwips: number,
+  inTableCell = false
 ): Array<Paragraph | Table> {
   const blocks: Array<Paragraph | Table> = [];
 
   for (const node of nodes) {
     if (node.type === "text") {
-      const text = (node.text ?? "").trim();
+      const text = normalizeExportText(node.text ?? "").trim();
       if (!text) continue;
       blocks.push(
         new Paragraph({
-          spacing: { after: 80 },
+          spacing: { after: inTableCell ? 0 : 80 },
           children: [new TextRun({ text, font: defaultStyle.font, size: defaultStyle.sizeHalfPt, bold: defaultStyle.bold })],
         })
       );
@@ -915,7 +1166,7 @@ function convertBlockNodes(
     }
 
     if (tag === "table") {
-      const tbl = convertTableNode(node, defaultStyle);
+      const tbl = convertTableNode(node, defaultStyle, printableWidthTwips);
       if (tbl) blocks.push(tbl);
       continue;
     }
@@ -937,13 +1188,25 @@ function convertBlockNodes(
     }
 
     if (tag === "blockquote") {
-      blocks.push(...convertBlockNodes(node.children ?? [], { ...defaultStyle, italics: true, color: "475569" }));
+      blocks.push(
+        ...convertBlockNodes(
+          node.children ?? [],
+          { ...defaultStyle, italics: true, color: "475569" },
+          printableWidthTwips,
+          inTableCell
+        )
+      );
       continue;
     }
 
     if (tag === "img") {
-      const widthPx = Number(node.attrs?.["data-width-px"]) || undefined;
-      const imgRun = buildImageRunFromSrc(node.attrs?.src ?? "", widthPx);
+      const widthPx =
+        Number(node.attrs?.["data-width-px"]) ||
+        (style["width"]?.endsWith("px") ? parseFloat(style["width"]) : undefined);
+      const heightPx =
+        Number(node.attrs?.["data-height-px"]) ||
+        (style["height"]?.endsWith("px") ? parseFloat(style["height"]) : undefined);
+      const imgRun = buildImageRunFromSrc(node.attrs?.src ?? "", widthPx, heightPx);
       if (imgRun) {
         const alignRaw = node.attrs?.["data-align"] ?? "left";
         blocks.push(
@@ -983,11 +1246,7 @@ function convertBlockNodes(
       const rightTwip = parseLengthTwip(style["margin-right"]);
       const beforeTwip = parseLengthTwip(style["margin-top"]);
       const afterTwip = parseLengthTwip(style["margin-bottom"]);
-      const lineHeightNum = Number(style["line-height"]);
-      const lineTwip =
-        Number.isFinite(lineHeightNum) && lineHeightNum >= 0.9 && lineHeightNum <= 3
-          ? Math.round(lineHeightNum * 240)
-          : 300;
+      const lineSpacing = parseLineSpacing(style["line-height"]);
       const bgHex = normalizeColorHex(style["background-color"]);
       const borderPreset = node.attrs?.["data-border-preset"];
       const tabStops = mapDocxTabStops(node.attrs?.["data-tab-stops"]);
@@ -1006,9 +1265,14 @@ function convertBlockNodes(
                 }
               : undefined,
           spacing: {
-            before: beforeTwip && beforeTwip > 0 ? beforeTwip : undefined,
-            after: afterTwip && afterTwip > 0 ? afterTwip : 80,
-            line: lineTwip,
+            before: beforeTwip !== undefined && beforeTwip > 0 ? beforeTwip : undefined,
+            after:
+              afterTwip !== undefined
+                ? Math.max(0, afterTwip)
+                : inTableCell
+                  ? 0
+                  : 80,
+            ...(lineSpacing ? { line: lineSpacing.line, lineRule: lineSpacing.lineRule } : {}),
           },
           shading: bgHex ? { fill: bgHex } : undefined,
           border:
@@ -1031,7 +1295,7 @@ function convertBlockNodes(
       continue;
     }
 
-    blocks.push(...convertBlockNodes(node.children ?? [], defaultStyle));
+    blocks.push(...convertBlockNodes(node.children ?? [], defaultStyle, printableWidthTwips, inTableCell));
   }
 
   return blocks;
@@ -1073,19 +1337,30 @@ export async function exportHtmlToDocxBytes(
 ): Promise<Uint8Array> {
   const config: DocxDocumentConfig = options.config ?? {
     ...DEFAULT_DOCX_CONFIG,
-    margins: options.margins ?? DEFAULT_ND30_MARGINS,
+    margins: options.margins ?? DEFAULT_PAGE_MARGINS,
   };
   const margins = options.margins ?? config.margins;
-  const defaultFont = options.defaultFont ?? "Times New Roman";
-  const defaultFontSizePt = options.defaultFontSizePt ?? 13;
+  const defaultFont = options.defaultFont ?? config.defaultFont ?? "Times New Roman";
+  const defaultFontSizePt = options.defaultFontSizePt ?? config.defaultFontSizePt ?? 13;
+
+  const dims = getPaperDimensionsMm(config.paperSize, "portrait", config.customPaperMm);
+  const actualOrientationWidthMm =
+    config.orientation === "landscape" ? dims.height : dims.width;
+  const printableWidthTwips = Math.max(
+    1440,
+    convertMillimetersToTwip(actualOrientationWidthMm - margins.left - margins.right)
+  );
 
   const nodes = parseHtmlFragment(html);
-  const children = convertBlockNodes(nodes, {
-    font: defaultFont,
-    sizeHalfPt: defaultFontSizePt * 2,
-  });
+  const children = convertBlockNodes(
+    nodes,
+    {
+      font: defaultFont,
+      sizeHalfPt: defaultFontSizePt * 2,
+    },
+    printableWidthTwips
+  );
 
-  const dims = getPaperDimensionsMm(config.paperSize, "portrait");
   const hasHeader =
     Boolean(config.headerText) ||
     (config.pageNumberEnabled && config.pageNumberPosition === "top");
@@ -1123,6 +1398,12 @@ export async function exportHtmlToDocxBytes(
               bottom: convertMillimetersToTwip(margins.bottom),
               left: convertMillimetersToTwip(margins.left),
               right: convertMillimetersToTwip(margins.right),
+              ...(margins.header !== undefined
+                ? { header: convertMillimetersToTwip(margins.header) }
+                : {}),
+              ...(margins.footer !== undefined
+                ? { footer: convertMillimetersToTwip(margins.footer) }
+                : {}),
             },
           },
         },

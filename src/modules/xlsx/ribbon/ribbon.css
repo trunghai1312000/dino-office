@@ -1,0 +1,658 @@
+/* Scoped styles for the 7-tab Vietnamese Excel Ribbon inside VN-Office */
+
+.vn-xr-root {
+  flex-shrink: 0;
+  border-bottom: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ------------------------------- Tab bar ---------------------------------- */
+
+.vn-xr-tabbar {
+  height: 32px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  background-color: #ffffff;
+}
+
+.vn-xr-quick {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 8px;
+  border-right: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.vn-xr-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.vn-xr-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.vn-xr-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #475569;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.vn-xr-tab:hover {
+  color: #0f172a;
+  background-color: #f8fafc;
+}
+
+.vn-xr-tab.is-active {
+  color: #107c41;
+  font-weight: 600;
+}
+
+.vn-xr-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background-color: #107c41;
+}
+
+.vn-xr-tabbar-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vn-xr-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #334155;
+}
+
+.vn-xr-zoom-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background-color: transparent;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #475569;
+  cursor: pointer;
+}
+
+.vn-xr-zoom-chip:hover {
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #0f172a;
+}
+
+.vn-xr-collapse-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.vn-xr-collapse-btn:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+/* -------------------------------- Strip ----------------------------------- */
+
+.vn-xr-strip {
+  height: 82px;
+  padding: 4px 8px;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  background-color: #f8fafc;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.vn-xr-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0 8px;
+  border-right: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.vn-xr-group:last-child {
+  border-right: 0;
+}
+
+.vn-xr-group-body {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+}
+
+.vn-xr-group-label {
+  text-align: center;
+  font-size: 10px;
+  line-height: 13px;
+  color: #64748b;
+  white-space: nowrap;
+  padding-top: 1px;
+}
+
+.vn-xr-rows {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.vn-xr-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.vn-xr-sep {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background-color: #e2e8f0;
+  flex-shrink: 0;
+}
+
+/* ------------------------------- Buttons ---------------------------------- */
+
+.vn-xr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+}
+
+.vn-xr-btn:hover:not(:disabled) {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+.vn-xr-btn:active:not(:disabled) {
+  background-color: #cbd5e1;
+}
+
+.vn-xr-btn.is-active {
+  background-color: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.vn-xr-btn.is-active:hover:not(:disabled) {
+  background-color: #bbf7d0;
+}
+
+.vn-xr-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.vn-xr-btn.large {
+  flex-direction: column;
+  justify-content: center;
+  height: 54px;
+  min-width: 44px;
+  padding: 4px 6px;
+  gap: 3px;
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+
+.vn-xr-btn.large .vn-xr-btn-label {
+  white-space: normal;
+  text-align: center;
+  max-width: 68px;
+}
+
+.vn-xr-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vn-xr-btn-label {
+  white-space: nowrap;
+}
+
+.vn-xr-btn.has-caret {
+  padding-right: 4px;
+}
+
+.vn-xr-caret {
+  width: 11px;
+  height: 11px;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+/* Split buttons */
+.vn-xr-split {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 4px;
+}
+
+.vn-xr-split .vn-xr-btn.split-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-right: 4px;
+}
+
+.vn-xr-split .vn-xr-btn.split-caret {
+  min-width: 14px;
+  width: 14px;
+  padding: 0 1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.vn-xr-split:hover .vn-xr-btn:not(:disabled) {
+  background-color: #e2e8f0;
+}
+
+.vn-xr-split:hover .vn-xr-btn:hover:not(:disabled) {
+  background-color: #cbd5e1;
+}
+
+.vn-xr-split.large {
+  flex-direction: column;
+  align-items: stretch;
+  height: 54px;
+}
+
+.vn-xr-split.large .vn-xr-btn.split-main.large {
+  height: 38px;
+  min-width: 44px;
+  padding: 3px 6px 1px;
+  border-radius: 4px 4px 0 0;
+}
+
+.vn-xr-split.large .vn-xr-btn.split-caret {
+  height: 16px;
+  width: 100%;
+  min-width: 0;
+  border-radius: 0 0 4px 4px;
+}
+
+/* Colored icon indicator bar */
+.vn-xr-colored {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 2px;
+}
+
+.vn-xr-colored i {
+  display: block;
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+  margin-top: 1px;
+  border: 1px solid rgba(15, 23, 42, 0.15);
+}
+
+/* Combo box */
+.vn-xr-combo {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-size: 11.5px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.vn-xr-combo:focus {
+  border-color: #107c41;
+  box-shadow: 0 0 0 2px rgba(16, 124, 65, 0.15);
+}
+
+/* ---------------------------- Floating Portal ----------------------------- */
+
+.vn-xr-floating {
+  z-index: 70;
+  min-width: 180px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  padding: 4px;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  color: #0f172a;
+}
+
+.vn-xr-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.vn-xr-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background-color: #e2e8f0;
+}
+
+.vn-xr-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.vn-xr-menu-item:hover:not(:disabled) {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.vn-xr-menu-item.is-checked {
+  background-color: #ecfdf5;
+  color: #166534;
+  font-weight: 500;
+}
+
+.vn-xr-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.vn-xr-menu-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+.vn-xr-menu-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.vn-xr-menu-hint {
+  font-size: 10.5px;
+  color: #64748b;
+  margin-left: 10px;
+}
+
+.vn-xr-menu-check {
+  color: #107c41;
+  font-weight: 700;
+  margin-left: 6px;
+}
+
+/* Color palette */
+.vn-xr-palette {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vn-xr-palette-none {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  background: #ffffff;
+  font-size: 11.5px;
+  color: #334155;
+  cursor: pointer;
+  margin-bottom: 2px;
+}
+
+.vn-xr-palette-none:hover {
+  background-color: #f1f5f9;
+}
+
+.vn-xr-palette-none-box {
+  width: 14px;
+  height: 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #fff 45%, #ef4444 46%, #ef4444 54%, #fff 55%);
+}
+
+.vn-xr-palette-row {
+  display: flex;
+  gap: 3px;
+}
+
+.vn-xr-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  padding: 0;
+  cursor: pointer;
+}
+
+.vn-xr-swatch:hover {
+  transform: scale(1.12);
+  border-color: #0f172a;
+}
+
+.vn-xr-swatch.is-active {
+  outline: 2px solid #107c41;
+  outline-offset: 1px;
+}
+
+.vn-xr-palette-custom {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #334155;
+  cursor: pointer;
+}
+
+.vn-xr-palette-custom input[type="color"] {
+  width: 28px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 3px;
+  cursor: pointer;
+  background: transparent;
+}
+
+@media print {
+  .vn-xr-root {
+    display: none !important;
+  }
+}
+
+/* --------------------- Formula Trace Arrow Overlays ----------------------- */
+
+.trace-precedent-box {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 2px solid #1f5aa8;
+  background-color: rgba(31, 90, 168, 0.06);
+  pointer-events: none;
+}
+
+.trace-arrow-layer {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* -------------------------- Outline Level Bar ----------------------------- */
+
+.vn-xr-outline-bar {
+  height: 26px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  background-color: #f1f5f9;
+  font-size: 11px;
+  color: #334155;
+  flex-shrink: 0;
+}
+
+.vn-xr-outline-btn {
+  width: 19px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #1e293b;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vn-xr-outline-btn:hover {
+  background-color: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+/* ================= Dark Mode Excel Ribbon Overrides ================= */
+
+html.dark .vn-xr-root,
+html.dark .vn-xr-tabbar,
+html.dark .vn-xr-strip,
+html.dark .vn-xr-popover,
+html.dark .vn-xr-menu {
+  background-color: #111827 !important;
+  border-color: #243044 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .vn-xr-quick,
+html.dark .vn-xr-group {
+  border-color: #243044 !important;
+}
+
+html.dark .vn-xr-tab,
+html.dark .vn-xr-btn,
+html.dark .vn-xr-icon-btn,
+html.dark .vn-xr-group-label,
+html.dark .vn-xr-menu-item {
+  color: #cbd5e1 !important;
+}
+
+html.dark .vn-xr-tab:hover,
+html.dark .vn-xr-btn:hover,
+html.dark .vn-xr-icon-btn:hover,
+html.dark .vn-xr-menu-item:hover {
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
+}
+
+html.dark .vn-xr-tab.is-active {
+  color: #22c55e !important;
+}
+
+html.dark .vn-xr-tab.is-active::after {
+  background-color: #22c55e !important;
+}
+
+html.dark .vn-xr-select,
+html.dark .vn-xr-input {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}

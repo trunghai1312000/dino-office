@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { EmptyThemeArtwork } from "@/components/ui/ThemeArtwork";
+import { useAppStore } from "@/store/useAppStore";
 
 interface EmptyStateProps {
   icon: ReactNode;
@@ -15,18 +17,27 @@ export function EmptyState({
   action,
   className = "",
 }: EmptyStateProps) {
+  const visualTheme = useAppStore((s) => s.visualTheme);
+
   return (
     <div
-      className={`flex flex-col items-center justify-center text-center py-12 px-6 rounded-xl border border-dashed border-slate-300 bg-white ${className}`}
+      className={`relative overflow-hidden flex flex-col items-center justify-center text-center py-12 px-6 rounded-xl border border-dashed border-slate-300 bg-white ${className}`}
     >
-      <div className="w-12 h-12 rounded-xl bg-blue-50 text-workspace-primary flex items-center justify-center mb-4">
+      <EmptyThemeArtwork visualTheme={visualTheme} />
+      <div className="relative z-10 w-12 h-12 rounded-xl bg-blue-50 text-workspace-primary flex items-center justify-center mb-4">
         {icon}
       </div>
-      <h3 className="text-base font-semibold text-workspace-ink">{title}</h3>
-      <p className="mt-1.5 max-w-md text-sm text-workspace-muted">
+      <h3 className="relative z-10 text-base font-semibold text-workspace-ink">
+        {title}
+      </h3>
+      <p className="relative z-10 mt-1.5 max-w-md text-sm text-workspace-muted">
         {description}
       </p>
-      {action && <div className="mt-5 flex items-center gap-2.5">{action}</div>}
+      {action && (
+        <div className="relative z-10 mt-5 flex items-center gap-2.5">
+          {action}
+        </div>
+      )}
     </div>
   );
 }

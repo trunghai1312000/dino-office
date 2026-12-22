@@ -20,6 +20,20 @@
   --color-danger: #dc2626;
 }
 
+html.dark {
+  color-scheme: dark;
+  --bg-workspace: #0b1120;
+  --bg-surface: #131c2e;
+  --color-primary: #3b82f6;
+  --color-primary-hover: #2563eb;
+  --color-ink: #f1f5f9;
+  --color-muted: #a3b3c9;
+  --color-border: #243248;
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+}
+
 @layer base {
   html,
   body,
@@ -64,16 +78,63 @@
 .vn-docx-editor .ProseMirror {
   outline: none;
   min-height: 820px;
-  font-family: "Times New Roman", "Be Vietnam Pro", serif;
+  font-family: var(--vn-doc-body-font, "Times New Roman", "Be Vietnam Pro", serif);
   font-size: 13pt;
-  line-height: 1.5;
+  line-height: var(--vn-doc-line-height, 1.25);
   color: #0f172a;
   tab-size: 4;
   white-space: pre-wrap;
 }
 
 .vn-docx-editor .ProseMirror p {
-  margin: 0 0 0.45em 0;
+  margin: 0 0 var(--vn-doc-space-after, 4pt) 0;
+}
+
+.vn-docx-editor .ProseMirror h1,
+.vn-docx-editor .ProseMirror h2,
+.vn-docx-editor .ProseMirror h3 {
+  font-family: var(--vn-doc-heading-font, "Times New Roman", "Be Vietnam Pro", serif);
+  color: var(--vn-doc-accent, #0f172a);
+  font-weight: var(--vn-doc-heading-weight, 700);
+  text-transform: var(--vn-doc-heading-transform, none);
+  letter-spacing: var(--vn-doc-heading-tracking, normal);
+}
+
+.vn-docx-editor .ProseMirror blockquote {
+  border-left: 3px solid var(--vn-doc-accent, #2563eb);
+  padding-left: 12px;
+  color: #475569;
+  font-style: italic;
+}
+
+.vn-docx-watermark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.vn-docx-watermark span {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+@media print {
+  .vn-docx-watermark {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+.vn-docx-editor .ProseMirror table td p,
+.vn-docx-editor .ProseMirror table th p {
+  margin: 0;
 }
 
 .vn-docx-editor .ProseMirror h1 {
@@ -131,20 +192,23 @@
   max-width: 100%;
   height: auto;
   display: inline-block;
-  margin: 0.4em 0;
+  margin: 0;
 }
 
 .vn-docx-editor .ProseMirror table {
-  width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  margin: 0.6em 0;
+  margin: 0;
+}
+
+.vn-docx-editor .ProseMirror table:not([style*="width"]) {
+  width: 100%;
 }
 
 .vn-docx-editor .ProseMirror table th,
 .vn-docx-editor .ProseMirror table td {
   border: 1px solid #94a3b8;
-  padding: 5px 8px;
+  padding: var(--vn-cell-pad-v, 4px) var(--vn-cell-pad-h, 7px);
   vertical-align: top;
   position: relative;
   word-wrap: break-word;
@@ -159,7 +223,7 @@
 .vn-docx-editor .ProseMirror table[data-layout="borderless"],
 .vn-docx-editor .ProseMirror table[data-layout="nd30-header"],
 .vn-docx-editor .ProseMirror table[data-layout="nd30-footer"] {
-  margin: 0 0 0.75em 0;
+  margin: 0 0 4pt 0;
 }
 
 .vn-docx-editor .ProseMirror table[data-layout="borderless"] th,
@@ -170,14 +234,14 @@
 .vn-docx-editor .ProseMirror table[data-layout="nd30-footer"] td {
   border: none;
   background-color: transparent;
-  padding: 2px 6px;
+  padding: var(--vn-cell-pad-v, 1px) var(--vn-cell-pad-h, 7px);
 }
 
 /* Faint dashed gridlines shown ONLY when Xem -> Đường lưới bảng is ON */
 .vn-docx-editor.vn-show-gridlines .ProseMirror table[data-layout="borderless"] td,
 .vn-docx-editor.vn-show-gridlines .ProseMirror table[data-layout="nd30-header"] td,
 .vn-docx-editor.vn-show-gridlines .ProseMirror table[data-layout="nd30-footer"] td {
-  outline: 1px dashed rgba(148, 163, 184, 0.35);
+  outline: 1px dashed rgba(148, 163, 184, 0.28);
   outline-offset: -1px;
 }
 
@@ -229,14 +293,68 @@
   border-bottom: 1px dashed #64748b;
 }
 
-/* Invisible paragraph marks (¶) */
-.vn-docx-editor.vn-show-invisibles .ProseMirror p::after {
-  content: "¶";
-  color: #93c5fd;
-  font-size: 0.8em;
-  margin-left: 2px;
-  user-select: none;
+/* Tiptap Selection extension — keep selection visible while editor is blurred */
+.vn-docx-editor .ProseMirror .selection {
+  background-color: rgba(37, 99, 235, 0.22);
+  border-radius: 2px;
+}
+
+/* @tiptap/extension-find-and-replace highlights (injectCSS: false for strict CSP) */
+.vn-docx-editor .find-and-replace-result {
+  background-color: rgba(250, 204, 21, 0.42);
+  border-radius: 2px;
+}
+
+.vn-docx-editor .find-and-replace-result-current {
+  background-color: rgba(249, 115, 22, 0.55);
+  border-radius: 2px;
+  outline: 1px solid rgba(234, 88, 12, 0.65);
+}
+
+/* @tiptap/extension-invisible-characters markers (injectCSS: false for strict CSP) */
+.vn-docx-editor .tiptap-invisible-character {
+  height: 0;
+  padding: 0;
   pointer-events: none;
+  user-select: none;
+  width: 0;
+}
+
+.vn-docx-editor .tiptap-invisible-character::before {
+  caret-color: inherit;
+  color: #93c5fd;
+  display: inline-block;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1em;
+  width: 0;
+}
+
+.vn-docx-editor .tiptap-invisible-character--space::before {
+  content: "·";
+}
+
+.vn-docx-editor .tiptap-invisible-character--break::before {
+  content: "¬";
+}
+
+.vn-docx-editor .tiptap-invisible-character--paragraph::before {
+  content: "¶";
+}
+
+.vn-docx-editor .tiptap-invisible-character--tab::before {
+  content: "→";
+}
+
+.vn-docx-editor .tiptap-invisible-character + img.ProseMirror-separator {
+  height: 0 !important;
+  pointer-events: none;
+  user-select: none;
+  width: 0 !important;
+}
+
+.vn-docx-editor .is-empty[data-placeholder].has-focus > .tiptap-invisible-character {
+  display: none;
 }
 
 /* Visual Pagination Widgets (Screen Print Layout only) */
@@ -293,8 +411,85 @@
 }
 
 .vn-docx-editor .ProseMirror .tableWrapper {
-  overflow-x: auto;
-  margin: 0.5em 0;
+  position: relative;
+  overflow: visible;
+  margin: 0;
+}
+
+.vn-table-wrapper .vn-table-move-handle {
+  position: absolute;
+  top: 0;
+  left: -22px;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 11px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: move;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  z-index: 25;
+  user-select: none;
+}
+
+.vn-table-wrapper:hover .vn-table-move-handle,
+.vn-table-wrapper:focus-within .vn-table-move-handle {
+  opacity: 1;
+}
+
+.vn-table-wrapper .vn-table-move-handle:hover {
+  color: #2563eb;
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.vn-table-wrapper .vn-table-left-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  left: -4px;
+  cursor: col-resize;
+  z-index: 20;
+}
+
+.vn-table-wrapper .vn-table-left-edge:hover {
+  background: rgba(37, 99, 235, 0.16);
+}
+
+.vn-table-wrapper .vn-table-drag-guide {
+  display: none;
+  position: absolute;
+  top: -12px;
+  bottom: -12px;
+  width: 0;
+  border-left: 1.5px dashed #2563eb;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.vn-table-wrapper .vn-table-drag-tooltip {
+  display: none;
+  position: absolute;
+  top: -24px;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #0f172a;
+  color: #ffffff;
+  font-family: "Be Vietnam Pro", sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 40;
 }
 
 .vn-docx-editor .ProseMirror .column-resize-handle {
@@ -378,8 +573,30 @@
 
   aside,
   header,
-  .no-print {
+  .no-print,
+  .tiptap-invisible-character,
+  .vn-table-move-handle,
+  .vn-table-left-edge,
+  .vn-table-drag-guide,
+  .vn-table-drag-tooltip {
     display: none !important;
+  }
+
+  .vn-docx-editor .ProseMirror p,
+  .vn-docx-editor .ProseMirror tr {
+    orphans: 2;
+    widows: 2;
+  }
+
+  .vn-docx-editor .ProseMirror tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .find-and-replace-result,
+  .find-and-replace-result-current {
+    background-color: transparent !important;
+    outline: none !important;
   }
 
   html,
@@ -399,7 +616,8 @@
     border: none !important;
     border-radius: 0 !important;
     margin: 0 !important;
-    width: 210mm !important;
+    padding: 0 !important;
+    width: auto !important;
     max-width: none !important;
     min-height: auto !important;
   }
@@ -424,5 +642,479 @@
   .vn-docx-editor .ProseMirror table[data-layout="nd30-footer"] td {
     border: none !important;
     outline: none !important;
+  }
+
+  .vn-xlsx-print-grid {
+    overflow: visible !important;
+  }
+
+  .vn-xlsx-print-grid table {
+    width: 100% !important;
+    font-size: 9.5pt !important;
+  }
+
+  .vn-docx-bookmark::before,
+  .vn-docx-bookmark::after {
+    display: none !important;
+  }
+
+  .vn-docx-equation {
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .vn-docx-notes-area button,
+  .vn-docx-notes-area .no-print {
+    display: none !important;
+  }
+}
+
+/* ================= Phase 2B — Equations, Bookmarks, Notes & Lists ================= */
+
+.vn-docx-equation {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  padding: 1px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.vn-docx-equation:hover {
+  background-color: #eff6ff;
+  box-shadow: 0 0 0 1px #93c5fd;
+}
+
+.vn-docx-equation.vn-docx-eq-block {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin: 8px 0;
+  padding: 6px 10px;
+}
+
+.vn-docx-equation math {
+  font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif;
+  font-size: 1.05em;
+}
+
+.vn-docx-bookmark::before {
+  content: "[";
+  color: #60a5fa;
+  font-weight: 600;
+  margin-right: 1px;
+  font-size: 0.9em;
+}
+
+.vn-docx-bookmark::after {
+  content: "]";
+  color: #60a5fa;
+  font-weight: 600;
+  margin-left: 1px;
+  font-size: 0.9em;
+}
+
+.vn-docx-note-ref {
+  color: #1d4ed8;
+  font-size: 0.72em;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 1px;
+  vertical-align: super;
+  line-height: 0;
+}
+
+.vn-docx-note-ref:hover {
+  text-decoration: underline;
+}
+
+.vn-docx-notes-area {
+  margin-top: 24px;
+  padding-top: 8px;
+  font-size: 10.5pt;
+  line-height: 1.35;
+  color: #1e293b;
+}
+
+.vn-docx-notes-rule {
+  width: 35%;
+  height: 1px;
+  background-color: #334155;
+  margin-bottom: 6px;
+}
+
+.vn-docx-editor .ProseMirror ul.vn-list-dash {
+  list-style-type: "–  ";
+}
+
+.vn-docx-editor .ProseMirror ul.vn-list-arrow {
+  list-style-type: "→  ";
+}
+
+.vn-docx-editor .ProseMirror ul.vn-list-check {
+  list-style-type: "✓  ";
+}
+
+/* ================= Phase 2C — Track Changes, Comments & Ink ================= */
+
+.vn-docx-editor.vn-markup-all .vn-track-ins {
+  color: #1d4ed8;
+  background-color: #eff6ff;
+  text-decoration: underline;
+  text-decoration-color: #3b82f6;
+}
+
+.vn-docx-editor.vn-markup-all .vn-track-del {
+  color: #dc2626;
+  background-color: #fef2f2;
+  text-decoration: line-through;
+  text-decoration-color: #ef4444;
+}
+
+.vn-docx-editor.vn-markup-none .vn-track-ins {
+  color: inherit;
+  background: transparent;
+  text-decoration: none;
+}
+
+.vn-docx-editor.vn-markup-none .vn-track-del {
+  display: none;
+}
+
+.vn-docx-editor.vn-markup-original .vn-track-ins {
+  display: none;
+}
+
+.vn-docx-editor.vn-markup-original .vn-track-del {
+  color: inherit;
+  background: transparent;
+  text-decoration: none;
+}
+
+.vn-docx-comment-hl {
+  background-color: rgba(254, 240, 138, 0.55);
+  border-bottom: 1.5px solid #f59e0b;
+  border-radius: 2px;
+}
+
+.vn-docx-ink-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow: visible;
+}
+
+@media print {
+  .vn-docx-comment-hl {
+    background: transparent !important;
+    border-bottom: none !important;
+  }
+
+  .vn-merge-field {
+    background: transparent !important;
+    border: none !important;
+    color: inherit !important;
+    padding: 0 !important;
+  }
+
+  .vn-hf-inline-zone {
+    border: none !important;
+    background: transparent !important;
+  }
+}
+
+/* ================= Phase 2D — Mail Merge & Inline Header/Footer ================= */
+
+.vn-merge-field {
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  border-radius: 3px;
+  padding: 0 3px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.vn-hf-inline-zone {
+  border: 1px dashed #60a5fa;
+  background-color: rgba(248, 250, 252, 0.94);
+  border-radius: 4px;
+}
+
+/* ================= Global Dark Mode Chrome (Paper stays crisp white) ================= */
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+html.dark .bg-workspace-bg:not(.vn-docx-page):not(.vn-pdf-paper):not(.vn-docx-page *) {
+  background-color: #0b1120 !important;
+}
+
+html.dark .bg-workspace-surface:not(.vn-docx-page):not(.vn-pdf-paper):not(.vn-docx-page *) {
+  background-color: #131c2e !important;
+}
+
+html.dark .bg-white:not(.vn-docx-page):not(.vn-pdf-paper):not(.vn-docx-page *) {
+  background-color: #131c2e !important;
+}
+
+html.dark .bg-workspace-primary:not(.vn-docx-page *) {
+  background-color: #3b82f6 !important;
+}
+
+html.dark .bg-workspace-primary:hover:not(.vn-docx-page *),
+html.dark .hover\:bg-workspace-primary-hover:hover:not(.vn-docx-page *) {
+  background-color: #2563eb !important;
+}
+
+html.dark .bg-workspace-primary.text-white,
+html.dark .bg-status-danger.text-white {
+  color: #ffffff !important;
+}
+
+html.dark .bg-slate-50:not(.vn-docx-page *),
+html.dark .bg-slate-50\/60:not(.vn-docx-page *),
+html.dark .bg-slate-50\/70:not(.vn-docx-page *),
+html.dark .bg-slate-50\/50:not(.vn-docx-page *) {
+  background-color: #0f172a;
+}
+
+html.dark .bg-slate-100:not(.vn-docx-page *),
+html.dark .bg-slate-100\/75:not(.vn-docx-page *),
+html.dark .bg-slate-200:not(.vn-docx-page *),
+html.dark .bg-slate-200\/70:not(.vn-docx-page *) {
+  background-color: #1e293b !important;
+}
+
+html.dark .bg-slate-900\/40 {
+  background-color: rgba(2, 6, 23, 0.72) !important;
+}
+
+html.dark .bg-blue-50:not(.vn-docx-page *),
+html.dark .bg-blue-50\/60:not(.vn-docx-page *),
+html.dark .bg-blue-50\/70:not(.vn-docx-page *),
+html.dark .bg-blue-50\/40:not(.vn-docx-page *) {
+  background-color: rgba(59, 130, 246, 0.16);
+}
+
+html.dark .bg-emerald-50:not(.vn-docx-page *),
+html.dark .bg-green-50:not(.vn-docx-page *) {
+  background-color: rgba(34, 197, 94, 0.14);
+}
+
+html.dark .bg-rose-50:not(.vn-docx-page *),
+html.dark .bg-red-50:not(.vn-docx-page *) {
+  background-color: rgba(239, 68, 68, 0.14);
+}
+
+html.dark .bg-amber-50:not(.vn-docx-page *) {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+
+html.dark .border-workspace-border:not(.vn-docx-page *) {
+  border-color: #243248 !important;
+}
+
+html.dark .border-slate-100:not(.vn-docx-page *),
+html.dark .border-slate-200:not(.vn-docx-page *),
+html.dark .border-slate-200\/80:not(.vn-docx-page *),
+html.dark .border-slate-200\/90:not(.vn-docx-page *),
+html.dark .border-slate-300:not(.vn-docx-page *) {
+  border-color: #243248;
+}
+
+html.dark .border-blue-200:not(.vn-docx-page *),
+html.dark .border-blue-300:not(.vn-docx-page *) {
+  border-color: rgba(59, 130, 246, 0.42);
+}
+
+html.dark .border-emerald-200:not(.vn-docx-page *),
+html.dark .border-green-200:not(.vn-docx-page *) {
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+html.dark .border-rose-200:not(.vn-docx-page *),
+html.dark .border-red-200:not(.vn-docx-page *) {
+  border-color: rgba(244, 63, 94, 0.35);
+}
+
+html.dark .border-amber-200:not(.vn-docx-page *) {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+html.dark .text-workspace-ink:not(.vn-docx-page *) {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-workspace-muted:not(.vn-docx-page *) {
+  color: #a3b3c9 !important;
+}
+
+html.dark .text-workspace-primary:not(.vn-docx-page *),
+html.dark .group:hover .group-hover\:text-workspace-primary:not(.vn-docx-page *) {
+  color: #60a5fa !important;
+}
+
+html.dark .hover\:text-workspace-ink:hover:not(.vn-docx-page *) {
+  color: #f1f5f9 !important;
+}
+
+html.dark .hover\:text-workspace-primary-hover:hover:not(.vn-docx-page *) {
+  color: #93c5fd !important;
+}
+
+html.dark .text-blue-700:not(.vn-docx-page *),
+html.dark .text-blue-800:not(.vn-docx-page *),
+html.dark .text-blue-900:not(.vn-docx-page *) {
+  color: #93c5fd !important;
+}
+
+html.dark .text-blue-600:not(.vn-docx-page *) {
+  color: #60a5fa !important;
+}
+
+html.dark .text-emerald-700:not(.vn-docx-page *),
+html.dark .text-emerald-600:not(.vn-docx-page *),
+html.dark .text-green-700:not(.vn-docx-page *),
+html.dark .text-status-success:not(.vn-docx-page *) {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-rose-700:not(.vn-docx-page *),
+html.dark .text-rose-600:not(.vn-docx-page *),
+html.dark .text-red-700:not(.vn-docx-page *),
+html.dark .text-red-600:not(.vn-docx-page *),
+html.dark .text-status-danger:not(.vn-docx-page *) {
+  color: #fda4af !important;
+}
+
+html.dark .text-amber-700:not(.vn-docx-page *),
+html.dark .text-amber-800:not(.vn-docx-page *),
+html.dark .text-amber-900:not(.vn-docx-page *),
+html.dark .text-status-warning:not(.vn-docx-page *) {
+  color: #fcd34d !important;
+}
+
+html.dark .text-slate-600:not(.vn-docx-page *),
+html.dark .text-slate-700:not(.vn-docx-page *),
+html.dark .text-slate-500:not(.vn-docx-page *) {
+  color: #cbd5e1;
+}
+
+html.dark .text-slate-800:not(.vn-docx-page *),
+html.dark .text-slate-900:not(.vn-docx-page *) {
+  color: #f1f5f9;
+}
+
+html.dark .text-slate-400:not(.vn-docx-page *) {
+  color: #a3b3c9;
+}
+
+html.dark .hover\:bg-slate-50:hover:not(.vn-docx-page *),
+html.dark .hover\:bg-slate-50\/60:hover:not(.vn-docx-page *),
+html.dark .hover\:bg-slate-50\/70:hover:not(.vn-docx-page *),
+html.dark .hover\:bg-slate-50\/80:hover:not(.vn-docx-page *),
+html.dark .hover\:bg-slate-50\/90:hover:not(.vn-docx-page *),
+html.dark .hover\:bg-slate-100:hover:not(.vn-docx-page *),
+html.dark .hover\:bg-slate-100\/80:hover:not(.vn-docx-page *),
+html.dark .hover\:bg-slate-200\/70:hover:not(.vn-docx-page *) {
+  background-color: #1e293b !important;
+}
+
+html.dark .hover\:bg-red-50:hover:not(.vn-docx-page *) {
+  background-color: rgba(239, 68, 68, 0.16) !important;
+}
+
+html.dark .hover\:bg-blue-50:hover:not(.vn-docx-page *) {
+  background-color: rgba(59, 130, 246, 0.16) !important;
+}
+
+html.dark .hover\:bg-blue-100:hover:not(.vn-docx-page *) {
+  background-color: rgba(59, 130, 246, 0.24) !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #243248;
+}
+
+html.dark input:not([type="color"]):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not(.vn-docx-page *),
+html.dark select:not(.vn-docx-page *),
+html.dark textarea:not(.vn-docx-page *) {
+  background-color: #0f172a;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+
+html.dark .vn-dock-tooltip {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+
+/* Lightweight craft entrance animations (no idle CPU loops) */
+@keyframes vn-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vn-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.vn-clock-card {
+  background-color: rgba(255, 255, 255, 0.96);
+}
+
+html.dark .vn-clock-card {
+  background-color: rgba(15, 23, 42, 0.94) !important;
+}
+
+.vn-modal-panel {
+  animation: vn-modal-in 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.vn-toast-item {
+  animation: vn-toast-in 210ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vn-modal-panel,
+  .vn-toast-item {
+    animation: none !important;
+  }
+}
+
+html.dark .vn-docx-page,
+html.dark .vn-pdf-paper {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+@media print {
+  html.dark body,
+  html.dark #root {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
   }
 }

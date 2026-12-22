@@ -12,7 +12,7 @@ export const paginationPluginKey = new PluginKey<DecorationSet>("vnDocxPaginatio
 
 export interface PaginationStats {
   pageCount: number;
-  currentPage: number;
+  cursorPage: number;
 }
 
 interface PaginationBreak {
@@ -141,10 +141,10 @@ export function createPaginationExtension(controller: PaginationController) {
       let timer: number | null = null;
       let lastSignature = "";
       let lastPageCount = 1;
-      let lastCurrentPage = 1;
+      let lastCursorPage = 1;
       let breakPositions: Array<{ page: number; pos: number }> = [];
 
-      const computeCurrentPage = (selPos: number): number => {
+      const computeCursorPage = (selPos: number): number => {
         let page = 1;
         for (const bp of breakPositions) {
           if (selPos >= bp.pos) page = bp.page;
@@ -166,15 +166,19 @@ export function createPaginationExtension(controller: PaginationController) {
               view.state.tr.setMeta(paginationPluginKey, DecorationSet.empty)
             );
           }
-          if (lastPageCount !== 1 || lastCurrentPage !== 1) {
+          if (lastPageCount !== 1 || lastCursorPage !== 1) {
             lastPageCount = 1;
-            lastCurrentPage = 1;
-            controller.onStats({ pageCount: 1, currentPage: 1 });
+            lastCursorPage = 1;
+            controller.onStats({ pageCount: 1, cursorPage: 1 });
           }
           return;
         }
 
-        const paperPx = getPaperDimensionsPx(config.paperSize, config.orientation);
+        const paperPx = getPaperDimensionsPx(
+          config.paperSize,
+          config.orientation,
+          config.customPaperMm
+        );
         const topPx = Math.round(config.margins.top * MM_TO_PX);
         const bottomPx = Math.round(config.margins.bottom * MM_TO_PX);
         const maxContentH = Math.max(180, paperPx.height - topPx - bottomPx);
@@ -182,6 +186,7 @@ export function createPaginationExtension(controller: PaginationController) {
         const rawBreaks: Array<{ pos: number; fillerPx: number; nextPage: number }> = [];
         let pageIdx = 1;
         let usedH = 0;
+        let prevMarginBottom = 0;
 
         view.state.doc.forEach((node, pos) => {
           const dom = view.nodeDOM(pos);
@@ -191,31 +196,39 @@ export function createPaginationExtension(controller: PaginationController) {
           const style = window.getComputedStyle(dom);
           const marginTop = parseFloat(style.marginTop) || 0;
           const marginBottom = parseFloat(style.marginBottom) || 0;
-          const h = dom.offsetHeight + marginTop + marginBottom;
+          const boxH = Math.ceil(dom.offsetHeight);
 
           if (node.type.name === "pageBreak") {
             const filler = Math.max(0, maxContentH - usedH);
             pageIdx += 1;
             rawBreaks.push({ pos, fillerPx: Math.round(filler), nextPage: pageIdx });
             usedH = 0;
+            prevMarginBottom = 0;
             return;
           }
 
-          if (usedH > 0 && usedH + h > maxContentH) {
+          // Approximate CSS vertical margin collapsing + 4px bottom safety guard
+          // so lines near the bottom edge move cleanly to the next page instead of clipping.
+          const gap = usedH > 0 ? Math.max(prevMarginBottom, marginTop) : 0;
+          const stepH = gap + boxH;
+
+          if (usedH > 0 && usedH + stepH > maxContentH - 4) {
             const filler = Math.max(0, maxContentH - usedH);
             pageIdx += 1;
             rawBreaks.push({ pos, fillerPx: Math.round(filler), nextPage: pageIdx });
-            usedH = h;
+            usedH = boxH;
+            prevMarginBottom = marginBottom;
           } else {
-            usedH += h;
+            usedH += stepH;
+            prevMarginBottom = marginBottom;
           }
         });
 
         const totalPages = pageIdx;
         breakPositions = rawBreaks.map((b) => ({ page: b.nextPage, pos: b.pos }));
-        const currentPage = computeCurrentPage(view.state.selection.from);
+        const cursorPage = computeCursorPage(view.state.selection.from);
 
-        const sig = `${totalPages}|${config.paperSize}|${config.orientation}|${config.margins.top},${config.margins.bottom},${config.margins.left},${config.margins.right}|${config.headerText}|${config.footerText}|${config.pageNumberEnabled}|${config.pageNumberPosition}|${config.pageNumberAlign}|${config.pageNumberFormat}|${config.differentFirstPage}|${rawBreaks.map((b) => `${b.pos}:${b.fillerPx}`).join(",")}`;
+        const sig = `${totalPages}|${config.paperSize}|${config.orientation}|${config.customPaperMm?.width ?? ""}x${config.customPaperMm?.height ?? ""}|${config.margins.top},${config.margins.bottom},${config.margins.left},${config.margins.right}|${config.headerText}|${config.footerText}|${config.pageNumberEnabled}|${config.pageNumberPosition}|${config.pageNumberAlign}|${config.pageNumberFormat}|${config.differentFirstPage}|${rawBreaks.map((b) => `${b.pos}:${b.fillerPx}`).join(",")}`;
 
         if (sig !== lastSignature) {
           lastSignature = sig;
@@ -244,10 +257,10 @@ export function createPaginationExtension(controller: PaginationController) {
           view.dispatch(view.state.tr.setMeta(paginationPluginKey, decoSet));
         }
 
-        if (totalPages !== lastPageCount || currentPage !== lastCurrentPage) {
+        if (totalPages !== lastPageCount || cursorPage !== lastCursorPage) {
           lastPageCount = totalPages;
-          lastCurrentPage = currentPage;
-          controller.onStats({ pageCount: totalPages, currentPage });
+          lastCursorPage = cursorPage;
+          controller.onStats({ pageCount: totalPages, cursorPage });
         }
       };
 
@@ -270,6 +283,9 @@ export function createPaginationExtension(controller: PaginationController) {
                 | DecorationSet
                 | undefined;
               if (meta) return meta;
+              if (tr.getMeta("vnPaginationRefresh") !== undefined) {
+                lastSignature = "";
+              }
               return old.map(tr.mapping, tr.doc);
             },
           },
@@ -279,20 +295,38 @@ export function createPaginationExtension(controller: PaginationController) {
             },
           },
           view(editorView) {
+            const handleImgLoad = (e: Event) => {
+              if ((e.target as HTMLElement | null)?.tagName === "IMG") {
+                schedule(editorView);
+              }
+            };
+            let prevSigSeen = lastSignature;
+            editorView.dom.addEventListener("load", handleImgLoad, true);
+            if (typeof document !== "undefined" && document.fonts?.ready) {
+              void document.fonts.ready.then(() => schedule(editorView));
+            }
+            let resizeObserver: ResizeObserver | null = null;
+            if (typeof ResizeObserver !== "undefined") {
+              resizeObserver = new ResizeObserver(() => schedule(editorView));
+              resizeObserver.observe(editorView.dom);
+            }
             schedule(editorView);
             return {
               update(view, prevState) {
-                if (view.state.doc !== prevState.doc) {
+                if (view.state.doc !== prevState.doc || lastSignature !== prevSigSeen) {
+                  prevSigSeen = lastSignature;
                   schedule(view);
                 } else if (view.state.selection !== prevState.selection) {
-                  const cp = computeCurrentPage(view.state.selection.from);
-                  if (cp !== lastCurrentPage) {
-                    lastCurrentPage = cp;
-                    controller.onStats({ pageCount: lastPageCount, currentPage: cp });
+                  const cp = computeCursorPage(view.state.selection.from);
+                  if (cp !== lastCursorPage) {
+                    lastCursorPage = cp;
+                    controller.onStats({ pageCount: lastPageCount, cursorPage: cp });
                   }
                 }
               },
               destroy() {
+                editorView.dom.removeEventListener("load", handleImgLoad, true);
+                resizeObserver?.disconnect();
                 if (timer !== null) window.clearTimeout(timer);
               },
             };

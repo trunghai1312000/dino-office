@@ -2,10 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
-  BUILTIN_TEMPLATES,
-  DEFAULT_APP_SETTINGS,
-} from "@/assets/templates/nd30Templates";
-import {
   getBrowserFileBytes,
   setBrowserFileBytes,
 } from "@/services/documentBufferStore";
@@ -18,6 +14,14 @@ import type {
   SaveFileResult,
   UpsertRecentFileInput,
 } from "@/types";
+
+const DEFAULT_APP_SETTINGS: AppSettings = {
+  defaultSaveDir: "",
+  autoSaveEnabled: true,
+  autoSaveIntervalMinutes: 3,
+  createBackupBeforeOverwrite: true,
+  compactSidebarByDefault: false,
+};
 
 const LS_RECENT_KEY = "vn_office_recent_files_v1";
 const LS_SETTINGS_KEY = "vn_office_settings_v1";
@@ -150,7 +154,7 @@ export async function dbListTemplates(): Promise<DocumentTemplate[]> {
   if (isTauriRuntime()) {
     return invoke<DocumentTemplate[]>("db_list_templates");
   }
-  return BUILTIN_TEMPLATES;
+  return [];
 }
 
 export async function checkFileExists(path: string): Promise<FileMetadata> {
@@ -254,7 +258,7 @@ export async function openNativeFileDialog(): Promise<string | null> {
     return new Promise((resolve) => {
       const input = document.createElement("input");
       input.type = "file";
-      input.accept = ".docx,.xlsx,.pdf";
+      input.accept = ".docx,.xlsx,.xls,.ods,.pdf";
       input.onchange = async () => {
         const file = input.files?.[0];
         if (!file) {
@@ -279,11 +283,11 @@ export async function openNativeFileDialog(): Promise<string | null> {
     title: "Chọn tài liệu mở bằng VN-Office",
     filters: [
       {
-        name: "Tài liệu văn phòng (*.docx, *.xlsx, *.pdf)",
-        extensions: ["docx", "xlsx", "pdf"],
+        name: "Tài liệu văn phòng (*.docx, *.xlsx, *.xls, *.ods, *.pdf)",
+        extensions: ["docx", "xlsx", "xls", "ods", "pdf"],
       },
       { name: "Văn bản Word (*.docx)", extensions: ["docx"] },
-      { name: "Bảng tính Excel (*.xlsx)", extensions: ["xlsx"] },
+      { name: "Bảng tính Excel / ODS (*.xlsx, *.xls, *.ods)", extensions: ["xlsx", "xls", "ods"] },
       { name: "Tài liệu PDF (*.pdf)", extensions: ["pdf"] },
     ],
   });
@@ -455,4 +459,20 @@ export async function revealFileInFolder(path: string): Promise<void> {
     );
   }
   await revealItemInDir(path);
+}
+
+/**
+ * Invokes the embedded GenOffice Rust xlsx-engine (calamine + ironcalc) via Tauri IPC.
+ * Returns null in browser preview mode so the frontend falls back cleanly to SheetJS.
+ */
+export async function xlsxEngineCall(
+  request: Record<string, unknown>
+): Promise<Record<string, unknown> | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  const raw = await invoke<string>("xlsx_engine_call", {
+    requestJson: JSON.stringify(request),
+  });
+  return JSON.parse(raw) as Record<string, unknown>;
 }

@@ -24,7 +24,7 @@ export default defineConfig({
         }
       : undefined,
     watch: {
-      ignored: ["**/src-tauri/**"],
+      ignored: ["**/src-tauri/**", "**/genoffice-main/**", "**/senui-main/**"],
     },
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],

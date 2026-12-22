@@ -1,4 +1,4 @@
-import { FileText, Maximize2, Minus, Plus } from "lucide-react";
+import { FileText, Maximize2, MessageSquareText, Minus, Plus } from "lucide-react";
 import type { DocxDocumentConfig, DocxViewMode } from "@/modules/docx/types";
 
 interface DocxStatusBarProps {
@@ -10,6 +10,10 @@ interface DocxStatusBarProps {
   viewMode: DocxViewMode;
   zoomPercent: number;
   lastAutosavedLabel: string | null;
+  engineLabel?: string;
+  commentsCount?: number;
+  commentsOpen?: boolean;
+  onToggleComments?: () => void;
   onChangeViewMode: (mode: DocxViewMode) => void;
   onChangeZoom: (zoom: number) => void;
   onOpenPageSetup: () => void;
@@ -24,6 +28,10 @@ export function DocxStatusBar({
   viewMode,
   zoomPercent,
   lastAutosavedLabel,
+  engineLabel,
+  commentsCount = 0,
+  commentsOpen = false,
+  onToggleComments,
   onChangeViewMode,
   onChangeZoom,
   onOpenPageSetup,
@@ -63,10 +71,38 @@ export function DocxStatusBar({
             </span>
           </>
         )}
+        {engineLabel && (
+          <>
+            <span className="hidden xl:inline text-slate-300">|</span>
+            <span
+              title="Thông tin tài liệu"
+              className="hidden xl:inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-medium whitespace-nowrap"
+            >
+              {engineLabel}
+            </span>
+          </>
+        )}
       </div>
 
-      {/* Right: View mode toggle + Zoom slider */}
+      {/* Right: Comments toggle + View mode toggle + Zoom slider */}
       <div className="flex items-center gap-2 shrink-0">
+        {onToggleComments && (
+          <button
+            type="button"
+            onClick={onToggleComments}
+            title="Hiện/ẩn khung bình luận từ Word"
+            className={`px-2 h-5 rounded flex items-center gap-1 text-[10px] font-medium border transition-colors whitespace-nowrap ${
+              commentsOpen
+                ? "bg-blue-50 text-blue-700 border-blue-200"
+                : commentsCount > 0
+                  ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                  : "bg-slate-100 text-workspace-muted border-workspace-border hover:text-workspace-ink"
+            }`}
+          >
+            <MessageSquareText className="w-3 h-3" />
+            <span>Bình luận{commentsCount > 0 ? ` (${commentsCount})` : ""}</span>
+          </button>
+        )}
         <div className="hidden sm:flex items-center bg-slate-100 rounded-md p-0.5 border border-workspace-border">
           <button
             type="button"

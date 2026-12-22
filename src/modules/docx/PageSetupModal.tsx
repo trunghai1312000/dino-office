@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { PAGE_MARGIN_PRESETS } from "@/modules/docx/nd30Builder";
 import {
+  PAGE_MARGIN_PRESETS,
   PAPER_SIZES_MM,
   type DocxDocumentConfig,
   type PageMarginsMm,
@@ -20,7 +20,7 @@ interface PageSetupModalProps {
 
 function clampMm(val: number): number {
   if (!Number.isFinite(val)) return 20;
-  return Math.max(10, Math.min(55, Math.round(val)));
+  return Math.max(0, Math.min(100, Math.round(val * 10) / 10));
 }
 
 export function PageSetupModal({
@@ -167,8 +167,9 @@ export function PageSetupModal({
               <span className="font-medium text-workspace-muted">{label}</span>
               <input
                 type="number"
-                min={10}
-                max={55}
+                min={0}
+                max={100}
+                step={0.5}
                 value={draft[key]}
                 onChange={(e) =>
                   setDraft((prev) => ({

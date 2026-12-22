@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
@@ -8,18 +9,18 @@ export default {
       },
       colors: {
         workspace: {
-          bg: "#F8FAFC",
-          surface: "#FFFFFF",
-          primary: "#2563EB",
-          "primary-hover": "#1D4ED8",
-          ink: "#0F172A",
-          muted: "#475569",
-          border: "#E2E8F0",
+          bg: "var(--bg-workspace)",
+          surface: "var(--bg-surface)",
+          primary: "var(--color-primary)",
+          "primary-hover": "var(--color-primary-hover)",
+          ink: "var(--color-ink)",
+          muted: "var(--color-muted)",
+          border: "var(--color-border)",
         },
         status: {
-          success: "#16A34A",
-          warning: "#D97706",
-          danger: "#DC2626",
+          success: "var(--color-success)",
+          warning: "var(--color-warning)",
+          danger: "var(--color-danger)",
         },
       },
       boxShadow: {

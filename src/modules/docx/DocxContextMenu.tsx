@@ -4,7 +4,9 @@ import {
   AlignLeft,
   AlignRight,
   ArrowDownToLine,
+  ArrowUpDown,
   ArrowUpToLine,
+  Calculator,
   Clipboard,
   Columns3,
   Copy,
@@ -45,6 +47,8 @@ interface DocxContextMenuProps {
   onOpenFontDialog: () => void;
   onOpenParagraphDialog: () => void;
   onOpenTableProperties: () => void;
+  onOpenTableSort: () => void;
+  onOpenTableFormula: () => void;
   onOpenImageProperties: () => void;
   onOpenHeaderFooter: () => void;
   onOpenPageSetup: () => void;
@@ -59,6 +63,8 @@ export function DocxContextMenu({
   onOpenFontDialog,
   onOpenParagraphDialog,
   onOpenTableProperties,
+  onOpenTableSort,
+  onOpenTableFormula,
   onOpenImageProperties,
   onOpenHeaderFooter,
   onOpenPageSetup,
@@ -219,6 +225,18 @@ export function DocxContextMenu({
         label: "Tô nền ô xám nhạt (#F1F5F9)",
         icon: <Palette className="w-3.5 h-3.5" />,
         onClick: () => editor.chain().focus().setCellBackground("#F1F5F9").run(),
+      },
+      {
+        id: "tbl-sort",
+        label: "Sắp xếp bảng...",
+        icon: <ArrowUpDown className="w-3.5 h-3.5" />,
+        onClick: onOpenTableSort,
+      },
+      {
+        id: "tbl-formula",
+        label: "Công thức trong bảng (=SUM)...",
+        icon: <Calculator className="w-3.5 h-3.5" />,
+        onClick: onOpenTableFormula,
       },
       {
         id: "tbl-props",

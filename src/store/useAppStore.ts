@@ -1,8 +1,11 @@
 import { create } from "zustand";
 import {
-  BUILTIN_TEMPLATES,
-  DEFAULT_APP_SETTINGS,
-} from "@/assets/templates/nd30Templates";
+  addUserTemplate,
+  deleteUserTemplate as removeUserTemplate,
+  loadUserTemplates,
+  renameUserTemplate as updateUserTemplate,
+  toDocumentTemplate,
+} from "@/services/userTemplatesStore";
 import {
   deleteTabBuffer,
   getTabBuffer,
@@ -21,7 +24,6 @@ import {
   dbClearRecentFiles,
   dbGetRecentFiles,
   dbGetSettings,
-  dbListTemplates,
   dbRemoveRecentFile,
   dbSaveSettings,
   dbTogglePinRecentFile,
@@ -32,18 +34,105 @@ import type {
   AppSettings,
   DocumentTab,
   DocumentTemplate,
+  DocxTabSummary,
   ModuleType,
   NavView,
   RecentFile,
+  ReportsOverviewState,
   ToastMessage,
   ToastVariant,
 } from "@/types";
+
+const DEFAULT_APP_SETTINGS: AppSettings = {
+  defaultSaveDir: "",
+  autoSaveEnabled: true,
+  autoSaveIntervalMinutes: 3,
+  createBackupBeforeOverwrite: true,
+  compactSidebarByDefault: false,
+};
+
+export type AppTheme = "light" | "dark";
+const THEME_STORAGE_KEY = "vn_office_theme_v1";
+
+export type ReportsTabId = "calendar" | "rules" | "timeline" | "stats";
+const REMINDER_SNOOZE_KEY = "vn_office_reminder_snooze_v1";
+
+function readReminderSnooze(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(REMINDER_SNOOZE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeReminderSnooze(isoDate: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (isoDate) window.localStorage.setItem(REMINDER_SNOOZE_KEY, isoDate);
+    else window.localStorage.removeItem(REMINDER_SNOOZE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export type VisualTheme = "default" | "vn";
+const VISUAL_THEME_STORAGE_KEY = "vn_office_visual_theme_v1";
+
+export function readStoredTheme(): AppTheme {
+  if (typeof window === "undefined") return "light";
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === "dark"
+      ? "dark"
+      : "light";
+  } catch {
+    return "light";
+  }
+}
+
+export function applyThemeClass(theme: AppTheme): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+export function readStoredVisualTheme(): VisualTheme {
+  if (typeof window === "undefined") return "vn";
+  try {
+    return window.localStorage.getItem(VISUAL_THEME_STORAGE_KEY) === "default"
+      ? "default"
+      : "vn";
+  } catch {
+    return "vn";
+  }
+}
+
+export function applyVisualTheme(visualTheme: VisualTheme): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.visualTheme = visualTheme;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(VISUAL_THEME_STORAGE_KEY, visualTheme);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
 
 interface AppState {
   activeView: NavView;
   sidebarCollapsed: boolean;
   openTabs: DocumentTab[];
   tabBufferVersions: Record<string, number>;
+  docxTabSummaries: Record<string, DocxTabSummary>;
   activeTabId: string | null;
   recentFiles: RecentFile[];
   templates: DocumentTemplate[];
@@ -52,11 +141,30 @@ interface AppState {
   isInitialized: boolean;
   isLoadingRecent: boolean;
   isSaving: boolean;
+  aiDrawerOpen: boolean;
+  theme: AppTheme;
+  visualTheme: VisualTheme;
+  reportsOverview: ReportsOverviewState;
+  reportsCreateRequested: boolean;
+  reportsInitialTab: ReportsTabId | null;
+  reminderBannerSnoozedUntil: string | null;
 
   initializeApp: () => Promise<void>;
   setActiveView: (view: NavView) => void;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleAiDrawer: () => void;
+  setAiDrawerOpen: (open: boolean) => void;
+  setTheme: (theme: AppTheme) => void;
+  toggleTheme: () => void;
+  setVisualTheme: (visualTheme: VisualTheme) => void;
+  setReportsOverview: (overview: ReportsOverviewState) => void;
+  refreshReportsOverview: () => void;
+  openReportsCreate: () => void;
+  clearReportsCreateRequest: () => void;
+  openReportsTab: (tab: ReportsTabId) => void;
+  clearReportsInitialTab: () => void;
+  snoozeReminderBannerOneDay: () => void;
 
   refreshRecentFiles: () => Promise<void>;
   openFromDisk: () => Promise<void>;
@@ -68,6 +176,7 @@ interface AppState {
   setActiveTab: (tabId: string) => void;
   closeTab: (tabId: string) => void;
   markTabDirty: (tabId: string, isDirty: boolean) => void;
+  setDocxTabSummary: (tabId: string, summary: DocxTabSummary) => void;
   updateTabDraftContent: (tabId: string, content: string) => void;
   updateTabBinaryBuffer: (
     tabId: string,
@@ -79,12 +188,33 @@ interface AppState {
     filePath: string,
     title: string
   ) => Promise<void>;
+  openBufferAsDocxTab: (
+    bytes: Uint8Array,
+    filePath: string | null,
+    title: string
+  ) => Promise<void>;
   saveActiveTab: (forceSaveAs?: boolean) => Promise<void>;
 
   removeRecentFile: (path: string) => Promise<void>;
   togglePinRecentFile: (path: string) => Promise<void>;
   clearRecentFiles: () => Promise<void>;
   updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
+
+  saveUserTemplate: (input: {
+    name: string;
+    category?: string;
+    description?: string;
+    moduleType?: "docx" | "xlsx";
+    htmlContent?: string;
+    previewSnippet?: string;
+  }) => DocumentTemplate;
+  renameUserTemplate: (
+    id: string,
+    name: string,
+    category?: string,
+    description?: string
+  ) => void;
+  deleteUserTemplate: (id: string) => void;
 
   addToast: (variant: ToastVariant, title: string, description?: string) => void;
   dismissToast: (id: string) => void;
@@ -111,26 +241,88 @@ export const useAppStore = create<AppState>((set, get) => ({
   sidebarCollapsed: false,
   openTabs: [],
   tabBufferVersions: {},
+  docxTabSummaries: {},
   activeTabId: null,
   recentFiles: [],
-  templates: BUILTIN_TEMPLATES,
+  templates: [],
   settings: { ...DEFAULT_APP_SETTINGS },
   toasts: [],
   isInitialized: false,
   isLoadingRecent: false,
   isSaving: false,
+  aiDrawerOpen: false,
+  theme: readStoredTheme(),
+  visualTheme: readStoredVisualTheme(),
+  reportsOverview: {
+    status: "ready",
+    errorMessage: null,
+    overdueCount: 0,
+    dueSoonCount: 0,
+    upcomingItems: [],
+  },
+  reportsCreateRequested: false,
+  reportsInitialTab: null,
+  reminderBannerSnoozedUntil: readReminderSnooze(),
+
+  toggleAiDrawer: () => set((s) => ({ aiDrawerOpen: !s.aiDrawerOpen })),
+  setAiDrawerOpen: (open) => set({ aiDrawerOpen: open }),
+  setTheme: (theme) => {
+    applyThemeClass(theme);
+    set({ theme });
+  },
+  toggleTheme: () =>
+    set((s) => {
+      const next: AppTheme = s.theme === "dark" ? "light" : "dark";
+      applyThemeClass(next);
+      return { theme: next };
+    }),
+  setVisualTheme: (visualTheme) => {
+    applyVisualTheme(visualTheme);
+    set({ visualTheme });
+  },
+  setReportsOverview: (overview) => set({ reportsOverview: overview }),
+  refreshReportsOverview: () =>
+    set({
+      reportsOverview: {
+        status: "ready",
+        errorMessage: null,
+        overdueCount: 0,
+        dueSoonCount: 0,
+        upcomingItems: [],
+      },
+    }),
+  openReportsCreate: () =>
+    set({
+      activeView: "reports",
+      reportsCreateRequested: true,
+    }),
+  clearReportsCreateRequest: () => set({ reportsCreateRequested: false }),
+  openReportsTab: (tab) =>
+    set({
+      activeView: "reports",
+      reportsInitialTab: tab,
+    }),
+  clearReportsInitialTab: () => set({ reportsInitialTab: null }),
+  snoozeReminderBannerOneDay: () => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const iso = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
+    writeReminderSnooze(iso);
+    set({ reminderBannerSnoozedUntil: iso });
+  },
 
   initializeApp: async () => {
     if (get().isInitialized) return;
     set({ isLoadingRecent: true });
     try {
-      const [settings, recentFiles, templates, defaultDocsDir] =
+      const [settings, recentFiles, defaultDocsDir] =
         await Promise.all([
           dbGetSettings(),
           dbGetRecentFiles(),
-          dbListTemplates(),
           getDefaultDocumentsDir().catch(() => ""),
         ]);
+
+      const userTemplates = loadUserTemplates().map(toDocumentTemplate);
 
       const mergedSettings: AppSettings = {
         ...DEFAULT_APP_SETTINGS,
@@ -141,7 +333,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({
         settings: mergedSettings,
         recentFiles,
-        templates: templates.length > 0 ? templates : BUILTIN_TEMPLATES,
+        templates: userTemplates,
         sidebarCollapsed: mergedSettings.compactSidebarByDefault,
         isInitialized: true,
         isLoadingRecent: false,
@@ -323,11 +515,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       moduleType,
       filePath: null,
       sizeBytes: 0,
-      isDirty: Boolean(template),
+      isDirty: false,
       isExistingDiskFile: false,
       templateId: template?.id,
       templatePreview: template?.previewSnippet,
-      draftContent: template?.previewSnippet ?? "",
+      draftContent: template?.htmlContent ?? "",
       lastSavedAt: null,
       openedAt: new Date().toISOString(),
     };
@@ -363,7 +555,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => {
       const nextVersions = { ...state.tabBufferVersions };
       delete nextVersions[tabId];
-      return { tabBufferVersions: nextVersions };
+      const nextDocxSummaries = { ...state.docxTabSummaries };
+      delete nextDocxSummaries[tabId];
+      return { tabBufferVersions: nextVersions, docxTabSummaries: nextDocxSummaries };
     });
 
     if (activeTabId !== tabId) {
@@ -396,6 +590,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       openTabs: state.openTabs.map((tab) =>
         tab.id === tabId ? { ...tab, isDirty } : tab
       ),
+    })),
+
+  setDocxTabSummary: (tabId, summary) =>
+    set((state) => ({
+      docxTabSummaries: {
+        ...state.docxTabSummaries,
+        [tabId]: summary,
+      },
     })),
 
   updateTabDraftContent: (tabId, content) =>
@@ -486,6 +688,75 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ recentFiles });
     } catch {
       // Non-blocking history update
+    }
+  },
+
+  openBufferAsDocxTab: async (bytes, filePath, title) => {
+    const existingTab = filePath
+      ? get().openTabs.find(
+          (t) => t.filePath === filePath && t.moduleType === "docx"
+        )
+      : undefined;
+
+    if (existingTab) {
+      setTabBuffer(existingTab.id, bytes);
+      set((state) => ({
+        activeTabId: existingTab.id,
+        activeView: "docx",
+        openTabs: state.openTabs.map((tab) =>
+          tab.id === existingTab.id
+            ? {
+                ...tab,
+                title,
+                sizeBytes: bytes.byteLength,
+                isDirty: false,
+                isExistingDiskFile: Boolean(filePath),
+                lastSavedAt: new Date().toISOString(),
+              }
+            : tab
+        ),
+        tabBufferVersions: {
+          ...state.tabBufferVersions,
+          [existingTab.id]: (state.tabBufferVersions[existingTab.id] ?? 0) + 1,
+        },
+      }));
+    } else {
+      const id = makeId("tab");
+      setTabBuffer(id, bytes);
+      const newTab: DocumentTab = {
+        id,
+        title,
+        moduleType: "docx",
+        filePath,
+        sizeBytes: bytes.byteLength,
+        isDirty: !filePath,
+        isExistingDiskFile: Boolean(filePath),
+        lastSavedAt: filePath ? new Date().toISOString() : null,
+        openedAt: new Date().toISOString(),
+      };
+      set((state) => ({
+        openTabs: [...state.openTabs, newTab],
+        activeTabId: id,
+        activeView: "docx",
+        tabBufferVersions: {
+          ...state.tabBufferVersions,
+          [id]: 1,
+        },
+      }));
+    }
+
+    if (filePath) {
+      try {
+        const recentFiles = await dbUpsertRecentFile({
+          path: filePath,
+          name: title,
+          fileType: "docx",
+          sizeBytes: bytes.byteLength,
+        });
+        set({ recentFiles });
+      } catch {
+        // Non-blocking history update
+      }
     }
   },
 
@@ -646,83 +917,77 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
 
-    // Safety guard: never overwrite an existing real binary .xlsx
-    // until Phase 4 implements full spreadsheet serialization.
-    if (tab.isExistingDiskFile && !forceSaveAs) {
-      get().addToast(
-        "info",
-        "Bảo vệ tệp gốc",
-        `Tệp "${tab.title}" được mở ở chế độ xem khung. Tính năng ghi đè định dạng ${tab.moduleType.toUpperCase()} sẽ được kích hoạt ở Phase 4.`
-      );
-      return;
-    }
+    // Phase 4: Full safe atomic save for XLSX via registered lazy serializer
+    if (tab.moduleType === "xlsx") {
+      set({ isSaving: true });
+      try {
+        const xlsxBytes = await serializeTab(tab.id);
+        if (!xlsxBytes) {
+          set({ isSaving: false });
+          get().addToast(
+            "warning",
+            "Bảng tính chưa sẵn sàng",
+            "Vui lòng mở lại tab bảng tính này rồi thử lưu lại."
+          );
+          return;
+        }
 
-    set({ isSaving: true });
-    try {
-      const payloadText = [
-        `VN-Office Draft (${tab.moduleType.toUpperCase()})`,
-        `Tiêu đề: ${tab.title}`,
-        `Thời điểm lưu: ${new Date().toLocaleString("vi-VN")}`,
-        tab.templateId ? `Mẫu áp dụng: ${tab.templateId}` : "",
-        "",
-        tab.draftContent || tab.templatePreview || "Bản nháp tạo từ VN-Office Phase 1.",
-      ]
-        .filter(Boolean)
-        .join("\n");
+        const result = await saveBytesWithDialogOrPath(
+          tab,
+          xlsxBytes,
+          settings,
+          forceSaveAs
+        );
 
-      const bytes = new TextEncoder().encode(payloadText);
-      const result = await saveBytesWithDialogOrPath(
-        tab,
-        bytes,
-        settings,
-        forceSaveAs
-      );
+        if (!result) {
+          set({ isSaving: false });
+          return;
+        }
 
-      if (!result) {
+        const savedName = getFileNameFromPath(result.path);
+        void clearAutosaveDraft(tab.id).catch(() => undefined);
+
+        set((state) => ({
+          isSaving: false,
+          openTabs: state.openTabs.map((item) =>
+            item.id === tab.id
+              ? {
+                  ...item,
+                  title: savedName,
+                  filePath: result.path,
+                  sizeBytes: result.bytesWritten,
+                  isDirty: false,
+                  isExistingDiskFile: true,
+                  lastSavedAt: result.savedAt,
+                }
+              : item
+          ),
+        }));
+
+        const recentFiles = await dbUpsertRecentFile({
+          path: result.path,
+          name: savedName,
+          fileType: "xlsx",
+          sizeBytes: result.bytesWritten,
+        });
+        set({ recentFiles });
+
+        get().addToast(
+          "success",
+          "Đã lưu bảng tính (.xlsx) an toàn",
+          result.backupPath
+            ? `Đã tạo bản sao lưu (.bak) và lưu "${savedName}".`
+            : `Đã lưu "${savedName}".`
+        );
+      } catch (error) {
         set({ isSaving: false });
-        return;
+        get().addToast(
+          "danger",
+          "Lưu tệp bảng tính thất bại",
+          buildErrorMessage(error, "Không thể ghi tệp .xlsx xuống ổ đĩa.")
+        );
       }
-
-      const savedName = getFileNameFromPath(result.path);
-      set((state) => ({
-        isSaving: false,
-        openTabs: state.openTabs.map((item) =>
-          item.id === tab.id
-            ? {
-                ...item,
-                title: savedName,
-                filePath: result.path,
-                sizeBytes: result.bytesWritten,
-                isDirty: false,
-                isExistingDiskFile: false,
-                lastSavedAt: result.savedAt,
-              }
-            : item
-        ),
-      }));
-
-      const recentFiles = await dbUpsertRecentFile({
-        path: result.path,
-        name: savedName,
-        fileType: tab.moduleType,
-        sizeBytes: result.bytesWritten,
-      });
-      set({ recentFiles });
-
-      get().addToast(
-        "success",
-        "Đã lưu an toàn",
-        result.backupPath
-          ? `Đã tạo bản sao lưu (.bak) và lưu "${savedName}".`
-          : `Đã lưu "${savedName}".`
-      );
-    } catch (error) {
-      set({ isSaving: false });
-      get().addToast(
-        "danger",
-        "Lưu tệp thất bại",
-        buildErrorMessage(error, "Không thể ghi tệp xuống ổ đĩa.")
-      );
+      return;
     }
   },
 
@@ -780,6 +1045,26 @@ export const useAppStore = create<AppState>((set, get) => ({
         buildErrorMessage(error, "Đã xảy ra lỗi khi ghi cấu hình.")
       );
     }
+  },
+
+  saveUserTemplate: (input) => {
+    const created = addUserTemplate(input);
+    const list = loadUserTemplates().map(toDocumentTemplate);
+    set({ templates: list });
+    get().addToast("success", `Đã lưu mẫu "${created.name}"`, "Có thể dùng lại trong Kho mẫu của tôi.");
+    return toDocumentTemplate(created);
+  },
+
+  renameUserTemplate: (id, name, category, description) => {
+    const list = updateUserTemplate(id, name, category, description).map(toDocumentTemplate);
+    set({ templates: list });
+    get().addToast("success", `Đã cập nhật mẫu "${name}"`);
+  },
+
+  deleteUserTemplate: (id) => {
+    const list = removeUserTemplate(id).map(toDocumentTemplate);
+    set({ templates: list });
+    get().addToast("info", "Đã xóa mẫu khỏi kho");
   },
 
   addToast: (variant, title, description) => {

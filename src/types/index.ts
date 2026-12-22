@@ -1,6 +1,13 @@
 export type ModuleType = "docx" | "xlsx" | "pdf";
 
-export type NavView = "home" | "docx" | "xlsx" | "pdf" | "templates" | "settings";
+export type NavView =
+  | "home"
+  | "reports"
+  | "docx"
+  | "xlsx"
+  | "pdf"
+  | "templates"
+  | "settings";
 
 export interface FileMetadata {
   exists: boolean;
@@ -52,6 +59,8 @@ export interface DocumentTemplate {
   category: string;
   standardBadge: string;
   previewSnippet: string;
+  htmlContent?: string;
+  createdAt?: string;
   isBuiltin: boolean;
 }
 
@@ -68,6 +77,31 @@ export interface DocumentTab {
   draftContent?: string;
   lastSavedAt: string | null;
   openedAt: string;
+}
+
+export interface DocxTabSummary {
+  paperSize: string;
+  orientation: "portrait" | "landscape";
+  margins: { top: number; bottom: number; left: number; right: number };
+}
+
+export interface UpcomingReportPreviewItem {
+  id: string;
+  title: string;
+  categoryName: string;
+  categoryColor: string;
+  dueDate: string;
+  daysDelta: number;
+  attachmentCount: number;
+  status: "overdue" | "due_soon" | "upcoming";
+}
+
+export interface ReportsOverviewState {
+  status: "idle" | "loading" | "ready" | "error";
+  errorMessage: string | null;
+  overdueCount: number;
+  dueSoonCount: number;
+  upcomingItems: UpcomingReportPreviewItem[];
 }
 
 export type ToastVariant = "success" | "warning" | "danger" | "info";

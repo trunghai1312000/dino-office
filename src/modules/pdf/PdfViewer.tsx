@@ -7,6 +7,18 @@ import {
   type SignatureDraft,
   type SignaturePlacement,
 } from "@/modules/pdf/PdfSignatureOverlay";
+import {
+  PdfInteractiveOverlay,
+} from "@/modules/pdf/features/PdfInteractiveOverlay";
+import type {
+  PdfFormFieldDraft,
+  PdfInkStroke,
+  PdfMarkupAnnotation,
+  PdfRedactionRect,
+  PdfStickyNote,
+  PdfToolMode,
+} from "@/modules/pdf/features/pdfAnnotationsEngine";
+import type { PdfMeasureUnit } from "@/modules/pdf/features/pdfProEngine";
 
 // Strictly local bundled worker — ZERO CDN usage (offline 100%)
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -24,6 +36,7 @@ interface ThumbnailItemProps {
   pageNumber: number;
   isActive: boolean;
   viewRotation: number;
+  nightMode: boolean;
   onSelect: (page: number) => void;
 }
 
@@ -32,6 +45,7 @@ function ThumbnailItem({
   pageNumber,
   isActive,
   viewRotation,
+  nightMode,
   onSelect,
 }: ThumbnailItemProps) {
   const containerRef = useRef<HTMLButtonElement | null>(null);
@@ -128,6 +142,9 @@ function ThumbnailItem({
         <canvas
           ref={canvasRef}
           className="max-w-full h-auto block"
+          style={{
+            filter: nightMode ? "invert(0.88) hue-rotate(180deg)" : undefined,
+          }}
           aria-label={`Xem trước trang ${pageNumber}`}
         />
       </div>
@@ -142,15 +159,37 @@ function ThumbnailItem({
   );
 }
 
+export interface PdfViewerOverlayProps {
+  tool: PdfToolMode;
+  color: string;
+  strokeWidth: number;
+  measureScaleRatio: number;
+  measureUnit: PdfMeasureUnit;
+  markups: PdfMarkupAnnotation[];
+  strokes: PdfInkStroke[];
+  notes: PdfStickyNote[];
+  redactions: PdfRedactionRect[];
+  formDrafts: PdfFormFieldDraft[];
+  onAddMarkup: (item: PdfMarkupAnnotation) => void;
+  onAddStroke: (stroke: PdfInkStroke) => void;
+  onEraseStrokeIds: (ids: string[]) => void;
+  onAddNote: (note: PdfStickyNote) => void;
+  onSelectNote: (id: string) => void;
+  onAddRedaction: (rect: PdfRedactionRect) => void;
+  onAddFormDraft: (field: PdfFormFieldDraft) => void;
+}
+
 interface PdfViewerProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
   currentPage: number;
   zoomPercent: number;
   viewRotation: number;
+  nightMode?: boolean;
   searchQuery: string;
   activeMatchIndexOnPage: number | null;
   signatureDraft: SignatureDraft | null;
   isApplyingSignature: boolean;
+  overlayProps?: PdfViewerOverlayProps;
   onSelectPage: (page: number) => void;
   onApplySignature: (placement: SignaturePlacement) => void;
   onChangeSignatureImage: () => void;
@@ -162,10 +201,12 @@ export function PdfViewer({
   currentPage,
   zoomPercent,
   viewRotation,
+  nightMode = false,
   searchQuery,
   activeMatchIndexOnPage,
   signatureDraft,
   isApplyingSignature,
+  overlayProps,
   onSelectPage,
   onApplySignature,
   onChangeSignatureImage,
@@ -173,6 +214,7 @@ export function PdfViewer({
 }: PdfViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [pageSize, setPageSize] = useState({ width: 0, height: 0 });
+  const [pageWidthPt, setPageWidthPt] = useState(595.28);
   const [isRendering, setIsRendering] = useState(false);
   const [highlights, setHighlights] = useState<HighlightRect[]>([]);
 
@@ -191,6 +233,8 @@ export function PdfViewer({
 
         const baseRotation = page.rotate || 0;
         const totalRotation = (baseRotation + viewRotation) % 360;
+        const baseViewport = page.getViewport({ scale: 1, rotation: totalRotation });
+        setPageWidthPt(baseViewport.width);
         const scale = zoomPercent / 100;
         const viewport = page.getViewport({ scale, rotation: totalRotation });
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -308,22 +352,44 @@ export function PdfViewer({
             pageNumber={pageNum}
             isActive={pageNum === currentPage}
             viewRotation={viewRotation}
+            nightMode={nightMode}
             onSelect={onSelectPage}
           />
         ))}
       </aside>
 
       {/* Main Scrollable Canvas Viewport */}
-      <div className="flex-1 overflow-auto p-6 bg-workspace-bg flex items-start justify-center">
+      <div
+        className={`flex-1 overflow-auto p-6 flex items-start justify-center transition-colors ${
+          nightMode ? "bg-slate-900" : "bg-workspace-bg"
+        }`}
+      >
         <div
-          className="relative bg-white shadow-sheet border border-workspace-border shrink-0"
+          className="vn-pdf-paper relative bg-white shadow-sheet border border-workspace-border shrink-0"
           style={
             pageSize.width > 0
               ? { width: `${pageSize.width}px`, height: `${pageSize.height}px` }
               : undefined
           }
         >
-          <canvas ref={canvasRef} className="block" />
+          <canvas
+            ref={canvasRef}
+            className="block"
+            style={{
+              filter: nightMode ? "invert(0.88) hue-rotate(180deg)" : undefined,
+            }}
+          />
+
+          {/* Interactive Phase 3 Overlay (annotations, ink, notes, redactions, forms, measure) */}
+          {overlayProps && pageSize.width > 0 && pageSize.height > 0 && (
+            <PdfInteractiveOverlay
+              pageNumber={currentPage}
+              pageWidthPx={pageSize.width}
+              pageHeightPx={pageSize.height}
+              pageWidthPt={pageWidthPt}
+              {...overlayProps}
+            />
+          )}
 
           {/* Search Highlights Overlay */}
           {highlights.length > 0 && (

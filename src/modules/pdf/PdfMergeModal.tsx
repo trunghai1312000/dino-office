@@ -175,7 +175,7 @@ export function PdfMergeModal({
     <Modal
       open={open}
       title="Gộp nhiều tệp PDF"
-      description="Chọn từ 2 tệp PDF trở lên và sắp xếp thứ tự ghép thành một tệp mới hoàn toàn offline."
+      description="Chọn từ 2 tệp PDF trở lên và sắp xếp thứ tự để gộp thành một tệp mới."
       onClose={handleClose}
       footer={
         <>
