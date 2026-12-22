@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { readSpreadsheet } from "@/services/spreadsheetReader";
 import {
   BooleanNumber,
   BorderStyleTypes,
@@ -318,8 +319,7 @@ export function importXlsxBytesToUniverData(
   bytes: Uint8Array,
   name = "Bảng tính"
 ): Partial<IWorkbookData> {
-  const wb = XLSX.read(bytes, {
-    type: "array",
+  const wb = readSpreadsheet(XLSX, bytes, {
     cellFormula: true,
     cellNF: true,
     cellStyles: true,

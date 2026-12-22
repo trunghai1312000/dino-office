@@ -167,7 +167,7 @@ interface AppState {
   snoozeReminderBannerOneDay: () => void;
 
   refreshRecentFiles: () => Promise<void>;
-  openFromDisk: () => Promise<void>;
+  openFromDisk: (nativePath?: string) => Promise<void>;
   openRecentFile: (recent: RecentFile) => Promise<void>;
   createNewDocument: (
     moduleType: ModuleType,
@@ -384,9 +384,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  openFromDisk: async () => {
+  openFromDisk: async (nativePath) => {
     try {
-      const opened = await openFileFromDisk();
+      const opened = await openFileFromDisk(nativePath);
       if (!opened) return;
 
       const { metadata, moduleType } = opened;
@@ -495,6 +495,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       set({ recentFiles });
     } catch (error) {
+      if (error === "Tệp này chưa được bạn chọn trong ứng dụng.") {
+        // Entries predating trusted_paths require a fresh native selection.
+        get().addToast("info", "Vui lòng chọn lại tệp", recent.name);
+        await get().openFromDisk();
+        return;
+      }
       get().addToast(
         "danger",
         "Lỗi mở tệp gần đây",
@@ -698,7 +704,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         )
       : undefined;
 
-    if (existingTab) {
+    if (existingTab && !existingTab.isDirty) {
       setTabBuffer(existingTab.id, bytes);
       set((state) => ({
         activeTabId: existingTab.id,
@@ -708,6 +714,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             ? {
                 ...tab,
                 title,
+                draftContent: undefined,
                 sizeBytes: bytes.byteLength,
                 isDirty: false,
                 isExistingDiskFile: Boolean(filePath),
@@ -735,7 +742,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         openedAt: new Date().toISOString(),
       };
       set((state) => ({
-        openTabs: [...state.openTabs, newTab],
+        // A converted file must not replace an unsaved editor draft.
+        openTabs: [
+          ...state.openTabs.map((tab) => tab.id === existingTab?.id
+            ? { ...tab, filePath: null, isExistingDiskFile: false, lastSavedAt: null }
+            : tab),
+          newTab,
+        ],
         activeTabId: id,
         activeView: "docx",
         tabBufferVersions: {
@@ -872,6 +885,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
 
         const savedName = getFileNameFromPath(result.path);
+        if (getTabBuffer(tab.id)) setTabBuffer(tab.id, docxBytes);
         void clearAutosaveDraft(tab.id).catch(() => undefined);
 
         set((state) => ({

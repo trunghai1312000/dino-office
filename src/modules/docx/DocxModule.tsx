@@ -109,6 +109,7 @@ import { buildThemeCssVars } from "@/modules/docx/features/designPresets";
 import {
   exportHtmlToDocxBytes,
   importDocxBytesToHtml,
+  loadDocxTabBytes,
 } from "@/modules/docx/docxService";
 import { createPaginationExtension } from "@/modules/docx/paginationPlugin";
 import {
@@ -125,6 +126,7 @@ import {
   type FormatPainterSnapshot,
 } from "@/modules/docx/types";
 import {
+  getTabBuffer,
   registerTabSerializer,
   unregisterTabSerializer,
 } from "@/services/documentBufferStore";
@@ -136,7 +138,6 @@ import {
 import {
   buildErrorMessage,
   formatFileSize,
-  readBytesFromDisk,
 } from "@/services/fileService";
 import { saveAutosaveDraft } from "@/services/tauriBridge";
 import { useAppStore } from "@/store/useAppStore";
@@ -191,7 +192,7 @@ function DocxEditorPane({ tab }: DocxEditorPaneProps) {
   );
   const [isLoadingDocx, setIsLoadingDocx] = useState(
     Boolean(
-      tab.isExistingDiskFile && tab.filePath && !looksLikeHtml(tab.draftContent)
+      !looksLikeHtml(tab.draftContent) && (getTabBuffer(tab.id) || (tab.isExistingDiskFile && tab.filePath))
     )
   );
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -362,7 +363,7 @@ function DocxEditorPane({ tab }: DocxEditorPaneProps) {
 
   // Register lazy DOCX serializer for Ctrl+S / Save As (byte-preserving patch via GenOffice saveDocx)
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || isLoadingDocx || loadError) return;
     registerTabSerializer(tab.id, () =>
       exportDocxWithBytePreservingPatch(
         tab.id,
@@ -380,7 +381,7 @@ function DocxEditorPane({ tab }: DocxEditorPaneProps) {
     return () => {
       unregisterTabSerializer(tab.id);
     };
-  }, [editor, tab.id]);
+  }, [editor, tab.id, isLoadingDocx, loadError]);
 
   // Register live Local AI bridge for DOCX (context reading + safe confirmed insert/replace)
   useEffect(() => {
@@ -447,10 +448,10 @@ function DocxEditorPane({ tab }: DocxEditorPaneProps) {
           setIsLoadingDocx(false);
           return;
         }
-        if (tab.isExistingDiskFile && tab.filePath) {
+        const bytes = await loadDocxTabBytes(tab);
+        if (cancelled) return;
+        if (bytes) {
           setIsLoadingDocx(true);
-          const bytes = await readBytesFromDisk(tab.filePath);
-          if (cancelled) return;
           const imported = await importDocxBytesToHtml(bytes, tab.id);
           if (cancelled) return;
           editor.commands.setContent(imported.html, { emitUpdate: false });
@@ -1913,6 +1914,7 @@ export default function DocxModule() {
   const createNewDocument = useAppStore((s) => s.createNewDocument);
   const setActiveView = useAppStore((s) => s.setActiveView);
 
+  const version = useAppStore((s) => activeTabId ? s.tabBufferVersions[activeTabId] ?? 0 : 0);
   const activeTab =
     openTabs.find((t) => t.id === activeTabId && t.moduleType === "docx") ??
     openTabs.find((t) => t.moduleType === "docx") ??
@@ -1959,5 +1961,5 @@ export default function DocxModule() {
     );
   }
 
-  return <DocxEditorPane key={activeTab.id} tab={activeTab} />;
+  return <DocxEditorPane key={`${activeTab.id}:${version}`} tab={activeTab} />;
 }

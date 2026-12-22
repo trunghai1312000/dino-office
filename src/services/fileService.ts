@@ -81,8 +81,8 @@ export interface OpenedFilePayload {
   moduleType: ModuleType;
 }
 
-export async function openFileFromDisk(): Promise<OpenedFilePayload | null> {
-  const selectedPath = await openNativeFileDialog();
+export async function openFileFromDisk(nativePath?: string): Promise<OpenedFilePayload | null> {
+  const selectedPath = nativePath ?? await openNativeFileDialog();
   if (!selectedPath) return null;
 
   const moduleType = getModuleTypeFromPath(selectedPath);

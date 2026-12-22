@@ -71,6 +71,11 @@ pub fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         PRAGMA journal_mode = WAL;
         PRAGMA foreign_keys = ON;
 
+        CREATE TABLE IF NOT EXISTS trusted_paths (
+            path TEXT PRIMARY KEY NOT NULL,
+            canonical_path TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS recent_files (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             path TEXT NOT NULL UNIQUE,
@@ -306,8 +311,10 @@ pub fn db_get_recent_files(state: State<'_, DbState>) -> Result<Vec<RecentFileRe
 #[tauri::command]
 pub fn db_upsert_recent_file(
     state: State<'_, DbState>,
+    trusted: State<'_, super::trusted_paths::TrustedPaths>,
     input: UpsertRecentFileInput,
 ) -> Result<Vec<RecentFileRecord>, String> {
+    trusted.read(Path::new(&input.path))?;
     let conn = lock_conn(&state)?;
     upsert_recent_file_impl(&conn, input)
 }

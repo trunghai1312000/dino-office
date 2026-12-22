@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { checkSpreadsheetSize, readSpreadsheet } from "@/services/spreadsheetReader";
 import {
   mergeDataFromRows,
   mergeOutputFileName,
@@ -131,11 +132,13 @@ export function parseCsvTextToRows(rawText: string): string[][] {
 export async function parseSpreadsheetFileToMergeData(
   file: File
 ): Promise<MergeData> {
+  checkSpreadsheetSize(file.size);
   const lower = file.name.toLowerCase();
   if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
     const XLSX = await import("xlsx");
     const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: "array" });
+    // All recipients are required for batch export, but only from the first sheet.
+    const wb = readSpreadsheet(XLSX, buf, { sheets: 0 });
     const firstSheetName = wb.SheetNames[0];
     if (!firstSheetName) return { fields: [], records: [] };
     const ws = wb.Sheets[firstSheetName]!;

@@ -880,20 +880,12 @@ export default function PdfModule() {
       if (convertTarget === "docx") {
         const { bytes, stats } = await convertPdfToDocxDetailed(pdfDoc, commonOpts);
         const fileName = `${baseName}.docx`;
-        const saved = await saveBytesToNewPath(fileName, "docx", bytes, settings);
-        if (saved && opts.openAfterConvert) {
-          await openBufferAsDocxTab(
-            bytes,
-            saved.path,
-            getFileNameFromPath(saved.path)
-          );
-        } else if (!saved && opts.openAfterConvert) {
-          await openBufferAsDocxTab(bytes, null, fileName);
-        }
+        // Keep the converted document in memory until the user chooses Save.
+        await openBufferAsDocxTab(bytes, null, fileName);
         addToast(
           "success",
-          saved ? `Đã xuất ${getFileNameFromPath(saved.path)}` : "Đã tạo tài liệu Word",
-          formatConvertStatsVi(stats)
+          "Đã tạo bản nháp Word",
+          `${formatConvertStatsVi(stats)}. Nhấn Ctrl+S để lưu tài liệu.`
         );
         return true;
       }

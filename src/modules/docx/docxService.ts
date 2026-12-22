@@ -25,6 +25,9 @@ import {
   type ITableCellBorders,
 } from "docx";
 import mammoth from "mammoth";
+import { getTabBuffer } from "@/services/documentBufferStore";
+import { readBytesFromDisk } from "@/services/fileService";
+import type { DocumentTab } from "@/types";
 import type { CommentInfo, DocProtection, DocumentProperties } from "@/engines/docx-engine";
 import { importDocxWithGenOfficeEngine } from "@/modules/docx/docxEngineBridge";
 import { importOoxmlDocxBytes } from "@/modules/docx/ooxmlImporter";
@@ -53,6 +56,14 @@ export interface DocxExportOptions {
   config?: DocxDocumentConfig;
   defaultFont?: string;
   defaultFontSizePt?: number;
+}
+
+// PDF conversion supplies the DOCX directly, including when Save As is cancelled
+// or a browser download has no readable filesystem path.
+export async function loadDocxTabBytes(tab: DocumentTab): Promise<Uint8Array | null> {
+  const buffer = getTabBuffer(tab.id);
+  if (buffer) return buffer;
+  return tab.isExistingDiskFile && tab.filePath ? readBytesFromDisk(tab.filePath) : null;
 }
 
 export async function importDocxBytesToHtml(

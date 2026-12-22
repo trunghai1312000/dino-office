@@ -1,8 +1,9 @@
 mod commands;
 
-use std::fs;
+use commands::{file_selection, trusted_paths::TrustedPaths};
 use rusqlite::Connection;
-use tauri::Manager;
+use std::fs;
+use tauri::{Emitter, Manager, WindowEvent};
 
 use commands::db_ops::{self, DbState};
 use commands::xlsx_ops::XlsxEngineState;
@@ -12,8 +13,6 @@ use commands::{file_ops, pdf_ops, xlsx_ops};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let app_data_dir = app
                 .path()
@@ -25,6 +24,7 @@ pub fn run() {
                     .map_err(|e| format!("Không thể tạo thư mục dữ liệu ứng dụng: {}", e))?;
             }
 
+            file_ops::cleanup_draft_temps(&app_data_dir);
             let db_path = app_data_dir.join("vn_office.db");
             let conn = Connection::open(&db_path)
                 .map_err(|e| format!("Không thể mở cơ sở dữ liệu SQLite nội bộ: {}", e))?;
@@ -32,13 +32,32 @@ pub fn run() {
             db_ops::init_db(&conn)
                 .map_err(|e| format!("Không thể khởi tạo lược đồ SQLite: {}", e))?;
 
+            app.manage(TrustedPaths::load(&conn)?);
+            app.manage(file_selection::PendingFiles::default());
             app.manage(DbState(std::sync::Mutex::new(conn)));
             app.manage(XlsxEngineState(std::sync::Mutex::new(
                 xlsx_sidecar::protocol::Engine::new(),
             )));
+            let args = std::env::args_os()
+                .skip(1)
+                .map(std::path::PathBuf::from)
+                .filter_map(|path| std::path::absolute(path).ok());
+            file_selection::enqueue(app.handle(), args);
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                file_selection::enqueue(window.app_handle(), paths.iter().cloned());
+                let _ = window.emit("documents-ready", ());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            file_selection::take_pending_files,
+            file_selection::select_document,
+            file_selection::select_pdfs,
+            file_selection::select_save_path,
+            file_selection::select_folder,
+            file_selection::reveal_selected_file,
             file_ops::check_file_exists,
             file_ops::read_file_bytes,
             file_ops::write_file_safe,

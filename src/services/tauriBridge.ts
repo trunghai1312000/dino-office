@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open, save } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { listen } from "@tauri-apps/api/event";
 import {
   getBrowserFileBytes,
   setBrowserFileBytes,
@@ -196,10 +195,11 @@ export async function writeFileSafe(
   createBackup: boolean
 ): Promise<SaveFileResult> {
   if (isTauriRuntime()) {
-    return invoke<SaveFileResult>("write_file_safe", {
-      path,
-      data: Array.from(bytes),
-      createBackup,
+    return invoke<SaveFileResult>("write_file_safe", bytes, {
+      headers: {
+        "x-path": encodeURIComponent(path),
+        "x-backup": createBackup ? "1" : "0",
+      },
     });
   }
   // Browser preview fallback: trigger download blob
@@ -211,6 +211,7 @@ export async function writeFileSafe(
   a.download = fileName;
   a.click();
   URL.revokeObjectURL(url);
+  if (path.toLowerCase().endsWith(".docx")) setBrowserFileBytes(path, bytes);
   return {
     path,
     backupPath: null,
@@ -253,6 +254,19 @@ export async function getDefaultDocumentsDir(): Promise<string> {
   return "";
 }
 
+// Subscribe before draining so files dropped during startup are not missed.
+// Ignore event payloads. Only Rust can populate this queue.
+export async function listenForNativeFiles(open: (path: string) => Promise<void>) {
+  if (!isTauriRuntime()) return () => {};
+  const drain = async () => {
+    const paths = await invoke<string[]>("take_pending_files");
+    for (const path of paths) await open(path);
+  };
+  const unlisten = await listen("documents-ready", drain);
+  await drain();
+  return unlisten;
+}
+
 export async function openNativeFileDialog(): Promise<string | null> {
   if (!isTauriRuntime()) {
     return new Promise((resolve) => {
@@ -278,22 +292,7 @@ export async function openNativeFileDialog(): Promise<string | null> {
     });
   }
 
-  const selected = await open({
-    multiple: false,
-    title: "Chọn tài liệu mở bằng VN-Office",
-    filters: [
-      {
-        name: "Tài liệu văn phòng (*.docx, *.xlsx, *.xls, *.ods, *.pdf)",
-        extensions: ["docx", "xlsx", "xls", "ods", "pdf"],
-      },
-      { name: "Văn bản Word (*.docx)", extensions: ["docx"] },
-      { name: "Bảng tính Excel / ODS (*.xlsx, *.xls, *.ods)", extensions: ["xlsx", "xls", "ods"] },
-      { name: "Tài liệu PDF (*.pdf)", extensions: ["pdf"] },
-    ],
-  });
-
-  if (typeof selected === "string") return selected;
-  return null;
+  return invoke<string | null>("select_document");
 }
 
 export async function saveNativeFileDialog(
@@ -305,23 +304,9 @@ export async function saveNativeFileDialog(
     return defaultFileName;
   }
 
-  const filterMap: Record<ModuleType, { name: string; extensions: string[] }> = {
-    docx: { name: "Văn bản Word (*.docx)", extensions: ["docx"] },
-    xlsx: { name: "Bảng tính Excel (*.xlsx)", extensions: ["xlsx"] },
-    pdf: { name: "Tài liệu PDF (*.pdf)", extensions: ["pdf"] },
-  };
-
-  const defaultPath = defaultDir
-    ? `${defaultDir.replace(/[\\/]+$/, "")}\\${defaultFileName}`
-    : defaultFileName;
-
-  const selected = await save({
-    title: "Lưu tài liệu",
-    defaultPath,
-    filters: [filterMap[moduleType]],
+  return invoke<string | null>("select_save_path", {
+    defaultFileName, moduleType, defaultDir,
   });
-
-  return typeof selected === "string" ? selected : null;
 }
 
 export interface SelectedImageFile {
@@ -359,14 +344,7 @@ export async function openNativeMultiPdfDialog(): Promise<
     });
   }
 
-  const selected = await open({
-    multiple: true,
-    title: "Chọn các tệp PDF cần gộp",
-    filters: [{ name: "Tài liệu PDF (*.pdf)", extensions: ["pdf"] }],
-  });
-
-  if (!selected) return [];
-  const list = Array.isArray(selected) ? selected : [selected];
+  const list = await invoke<string[]>("select_pdfs");
   return list.map((filePath) => {
     const parts = filePath.split(/[\\/]/);
     return {
@@ -377,62 +355,38 @@ export async function openNativeMultiPdfDialog(): Promise<
 }
 
 export async function openNativeImageDialog(): Promise<SelectedImageFile | null> {
-  if (!isTauriRuntime()) {
-    return new Promise((resolve) => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "image/png,image/jpeg";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) {
-          resolve(null);
-          return;
-        }
-        try {
-          const buf = await file.arrayBuffer();
-          const mimeType: "image/png" | "image/jpeg" =
-            file.type === "image/jpeg" ||
-            file.name.toLowerCase().endsWith(".jpg") ||
-            file.name.toLowerCase().endsWith(".jpeg")
-              ? "image/jpeg"
-              : "image/png";
-          resolve({
-            path: file.name,
-            name: file.name,
-            bytes: new Uint8Array(buf),
-            mimeType,
-          });
-        } catch {
-          resolve(null);
-        }
-      };
-      input.oncancel = () => resolve(null);
-      input.click();
-    });
-  }
-
-  const selected = await open({
-    multiple: false,
-    title: "Chọn ảnh chữ ký / con dấu (PNG, JPG)",
-    filters: [
-      {
-        name: "Ảnh chữ ký (*.png, *.jpg, *.jpeg)",
-        extensions: ["png", "jpg", "jpeg"],
-      },
-    ],
+  // A user-picked File supplies signature bytes without granting disk access to images.
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      try {
+        const buf = await file.arrayBuffer();
+        const mimeType: "image/png" | "image/jpeg" =
+          file.type === "image/jpeg" ||
+          file.name.toLowerCase().endsWith(".jpg") ||
+          file.name.toLowerCase().endsWith(".jpeg")
+            ? "image/jpeg"
+            : "image/png";
+        resolve({
+          path: file.name,
+          name: file.name,
+          bytes: new Uint8Array(buf),
+          mimeType,
+        });
+      } catch {
+        resolve(null);
+      }
+    };
+    input.oncancel = () => resolve(null);
+    input.click();
   });
-
-  if (typeof selected !== "string") return null;
-  const bytes = await readFileBytes(selected);
-  const parts = selected.split(/[\\/]/);
-  const name = parts[parts.length - 1] || selected;
-  const lower = name.toLowerCase();
-  const mimeType: "image/png" | "image/jpeg" =
-    lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-      ? "image/jpeg"
-      : "image/png";
-
-  return { path: selected, name, bytes, mimeType };
 }
 
 export async function openNativeFolderDialog(
@@ -442,14 +396,7 @@ export async function openNativeFolderDialog(
     return null;
   }
 
-  const selected = await open({
-    directory: true,
-    multiple: false,
-    title: "Chọn thư mục lưu mặc định",
-    defaultPath: defaultPath || undefined,
-  });
-
-  return typeof selected === "string" ? selected : null;
+  return invoke<string | null>("select_folder", { defaultPath });
 }
 
 export async function revealFileInFolder(path: string): Promise<void> {
@@ -458,7 +405,7 @@ export async function revealFileInFolder(path: string): Promise<void> {
       "Tính năng mở thư mục chứa tệp chỉ hoạt động trên ứng dụng Desktop (Tauri)."
     );
   }
-  await revealItemInDir(path);
+  await invoke<void>("reveal_selected_file", { path });
 }
 
 /**

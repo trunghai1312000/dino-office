@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { sanitizeMathml } from "../sanitizeMathml";
 import { latexToOmml, ommlToMathML } from "@/engines/docx-engine/math";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -108,7 +109,7 @@ export function EquationModal({
     try {
       const innerOmml = latexToOmml(trimmed);
       const wrapped = `<m:oMath>${innerOmml}</m:oMath>`;
-      const mathml = ommlToMathML(wrapped);
+      const mathml = sanitizeMathml(ommlToMathML(wrapped));
       if (!mathml) {
         return { ok: false, error: "Không thể dựng xem trước cho công thức này." };
       }

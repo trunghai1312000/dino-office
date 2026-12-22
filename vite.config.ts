@@ -11,6 +11,8 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  // Scan the app entry only. Reference projects in this workspace have their own dependencies.
+  optimizeDeps: { entries: ["index.html"] },
   clearScreen: false,
   server: {
     port: 1420,

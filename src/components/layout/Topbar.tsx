@@ -431,7 +431,9 @@ export function Topbar({ onOpenCommandPalette }: TopbarProps) {
                 if (!pendingCloseTab) return;
                 setActiveTab(pendingCloseTab.id);
                 await saveActiveTab(false);
-                closeTab(pendingCloseTab.id);
+                // Cancelling Save As or a failed save must leave the draft open.
+                const saved = useAppStore.getState().openTabs.find((tab) => tab.id === pendingCloseTab.id);
+                if (saved && !saved.isDirty) closeTab(saved.id);
                 setPendingCloseTabId(null);
               }}
             >

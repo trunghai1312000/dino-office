@@ -4,9 +4,6 @@
   "description": "Quyền mặc định cho cửa sổ chính VN-Office (100% offline)",
   "windows": ["main"],
   "permissions": [
-    "core:default",
-    "dialog:default",
-    "fs:default",
-    "opener:default"
+    "core:default"
   ]
 }

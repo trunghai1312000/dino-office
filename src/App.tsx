@@ -5,6 +5,7 @@ import { ThemeLoader } from "@/components/ui/ThemeArtwork";
 import { HomeDashboard } from "@/modules/home/HomeDashboard";
 import { SettingsView } from "@/modules/home/SettingsView";
 import { TemplateGallery } from "@/modules/home/TemplateGallery";
+import { listenForNativeFiles } from "@/services/tauriBridge";
 import { useAppStore } from "@/store/useAppStore";
 
 // Strict lazy loading per app.md Section 7.2 to minimize startup RAM
@@ -30,6 +31,14 @@ export function App() {
   useEffect(() => {
     void initializeApp();
   }, [initializeApp]);
+
+  const ready = useAppStore((s) => s.isInitialized);
+  const openFromDisk = useAppStore((s) => s.openFromDisk);
+  useEffect(() => {
+    if (!ready) return;
+    const stop = listenForNativeFiles(openFromDisk);
+    return () => { void stop.then((unlisten) => unlisten()); };
+  }, [ready, openFromDisk]);
 
   const renderContent = () => {
     switch (activeView) {

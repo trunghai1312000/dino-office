@@ -4,6 +4,9 @@ import { PDFDocument } from "pdf-lib";
 import type * as pdfjsLib from "pdfjs-dist";
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
+import { importDocxBytesToHtml, loadDocxTabBytes } from "@/modules/docx/docxService";
+import { deleteParsedDocForTab } from "@/modules/docx/docxEngineBridge";
+import { useAppStore } from "@/store/useAppStore";
 import {
   burnAllPdfOverlays,
   readPdfAcroFormFields,
@@ -87,6 +90,49 @@ function createMockPdfDoc(
 }
 
 describe("Phase 3A — PDF convert engine (DOCX / XLSX)", () => {
+  it.each(["D:\\Báo cáo.docx", null])("mở ngay nội dung Word từ PDF khi đường dẫn là %s", async (filePath) => {
+    const pdf = createMockPdfDoc([[
+      { str: "Báo cáo tháng", x: 50, y: 750, width: 120, height: 14 },
+    ]]);
+    const bytes = await convertPdfToDocxBytes(pdf);
+    const store = useAppStore.getState;
+    await store().openBufferAsDocxTab(bytes, filePath, "Báo cáo.docx");
+    const tab = store().openTabs.find((item) => item.id === store().activeTabId)!;
+    try {
+      expect(store().activeView).toBe("docx");
+      expect(tab.isDirty).toBe(!filePath);
+      const source = await loadDocxTabBytes(tab);
+      expect(source).toBe(bytes);
+      const doc = await importDocxBytesToHtml(source!, tab.id);
+      expect(doc.html).toContain("Báo cáo tháng");
+    } finally {
+      deleteParsedDocForTab(tab.id);
+      store().closeTab(tab.id);
+    }
+  });
+
+  it("mở bản chuyển đổi mới và bảo toàn bản nháp đã sửa cùng tên", async () => {
+    const store = useAppStore.getState;
+    const path = "D:\\Báo cáo.docx";
+    const open = (value: number) => store().openBufferAsDocxTab(new Uint8Array([value]), path, "Báo cáo.docx");
+    await open(1);
+    const id = store().activeTabId!;
+    store().updateTabDraftContent(id, "<p>Nội dung cũ</p>");
+    store().markTabDirty(id, false);
+    await open(2);
+    expect(store().openTabs.find(t => t.id === id)?.draftContent).toBeUndefined();
+    store().updateTabDraftContent(id, "<p>Chưa lưu</p>");
+    await open(3);
+    const newId = store().activeTabId!;
+    expect(newId).not.toBe(id);
+    expect(store().openTabs.find(t => t.id === id)).toMatchObject({
+      filePath: null, isDirty: true, draftContent: "<p>Chưa lưu</p>",
+    });
+    expect(await loadDocxTabBytes(store().openTabs.find(t => t.id === newId)!)).toEqual(new Uint8Array([3]));
+    store().closeTab(newId);
+    store().closeTab(id);
+  });
+
   it("splits wide horizontal gaps into separate table cells", () => {
     const line: PdfPageLine = {
       y: 700,

@@ -28,6 +28,7 @@ import {
 import { Placeholder, Selection } from "@tiptap/extensions";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { sanitizeMathml } from "./sanitizeMathml";
 import { latexToOmml, ommlToMathML } from "@/engines/docx-engine/math";
 import {
   DEFAULT_SHAPE_ATTRS,
@@ -2113,7 +2114,8 @@ export const DocxEquation = Node.create({
     return {
       latex: { default: "" },
       omml: { default: "" },
-      mathml: { default: "" },
+      // Tiptap otherwise merges a literal mathml="..." attribute over getAttrs.
+      mathml: { default: "", parseHTML: () => null, rendered: false },
       display: { default: "inline" },
     };
   },
@@ -2128,9 +2130,9 @@ export const DocxEquation = Node.create({
           const omml = dom.getAttribute("data-omml") || "";
           const display =
             dom.getAttribute("data-display") === "block" ? "block" : "inline";
-          const mathml =
-            dom.querySelector("math")?.outerHTML ||
-            computeMathmlFallback(latex, omml);
+          const mathml = sanitizeMathml(
+            dom.querySelector("math")?.outerHTML || computeMathmlFallback(latex, omml)
+          );
           return { latex, omml, mathml, display };
         },
       },
@@ -2167,8 +2169,9 @@ export const DocxEquation = Node.create({
         const latex = String(n.attrs.latex ?? "");
         const omml = String(n.attrs.omml ?? "");
         const display = n.attrs.display === "block" ? "block" : "inline";
-        const mathml =
-          String(n.attrs.mathml ?? "") || computeMathmlFallback(latex, omml);
+        const mathml = sanitizeMathml(
+          String(n.attrs.mathml ?? "") || computeMathmlFallback(latex, omml)
+        );
         dom.className =
           display === "block"
             ? "vn-docx-equation vn-docx-eq-block"

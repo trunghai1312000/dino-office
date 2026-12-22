@@ -4225,14 +4225,15 @@ name = "vn-office"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "percent-encoding",
  "rusqlite",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
- "tauri-plugin-fs",
  "tauri-plugin-opener",
+ "windows-sys 0.61.2",
  "xlsx-sidecar",
 ]
 

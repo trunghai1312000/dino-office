@@ -576,7 +576,6 @@ export interface PdfConvertDialogSubmitOpts {
   enablePostProcess: boolean;
   enableAiPolish: boolean;
   embedScanImageFallback: boolean;
-  openAfterConvert: boolean;
 }
 
 interface PdfConvertDialogProps {
@@ -604,7 +603,6 @@ export function PdfConvertDialog({
   const [ocrEngine, setOcrEngine] = useState<PdfOcrEngineChoice>("auto");
   const [enablePostProcess, setEnablePostProcess] = useState(true);
   const [embedScanImageFallback, setEmbedScanImageFallback] = useState(true);
-  const [openAfterConvert, setOpenAfterConvert] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const title =
@@ -642,7 +640,6 @@ export function PdfConvertDialog({
                   enablePostProcess,
                   enableAiPolish: false,
                   embedScanImageFallback,
-                  openAfterConvert,
                 });
                 if (closeAfter) onClose();
               } finally {
@@ -650,7 +647,7 @@ export function PdfConvertDialog({
               }
             }}
           >
-            {busy ? "Đang chuyển đổi..." : `Xuất tệp .${target}`}
+            {busy ? "Đang chuyển đổi..." : target === "docx" ? "Xem trước trong Word" : "Xuất tệp .xlsx"}
           </Button>
         </>
       }
@@ -752,15 +749,9 @@ export function PdfConvertDialog({
               />
               Nhúng ảnh trang vào Word nếu OCR không đọc được chữ
             </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                disabled={busy}
-                checked={openAfterConvert}
-                onChange={(e) => setOpenAfterConvert(e.target.checked)}
-              />
-              Mở tệp Word ngay trong VN-Office sau khi chuyển đổi
-            </label>
+            <p className="text-workspace-muted">
+              Bạn có thể xem và chỉnh sửa bản nháp trong VN-Office. Nhấn Lưu hoặc Ctrl+S khi muốn lưu tệp Word.
+            </p>
           </div>
         )}
 

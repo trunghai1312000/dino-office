@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import { useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -88,7 +89,10 @@ export function MailMergePanel({
   };
 
   const previewHtml = previewOpen && activeRecord
-    ? substituteMergeFieldsInHtml(getTemplateHtml(), activeRecord)
+    ? DOMPurify.sanitize(substituteMergeFieldsInHtml(getTemplateHtml(), activeRecord), {
+        USE_PROFILES: { html: true },
+        FORBID_TAGS: ["style", "form", "input", "button"],
+      })
     : "";
 
   return (
